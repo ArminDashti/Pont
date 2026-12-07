@@ -25,6 +25,7 @@ describe('UsersRepository', () => {
         enabled: true,
         admin: true,
         gatewayApiKeyPrefix: 'pont_sk_abc…',
+        timezone: 'UTC',
       },
       'hash',
       hashGatewayApiKey('pont_sk_test'),

@@ -120,6 +120,11 @@ export function resolveUpstreamModelId(modelId: string): string {
     }
     return upstream;
   }
+  // OpenCode Go free models carry a literal `-free` in their upstream slug
+  // (e.g. `longcat-2.5-preview-free`), so the Pont free flag round-trips on the slug.
+  if (parsed.freeTier && !parsed.upstreamSlug.toLowerCase().endsWith('-free')) {
+    return `${parsed.upstreamSlug}-free`;
+  }
   return parsed.upstreamSlug;
 }
 

@@ -1,9 +1,20 @@
 export {
   type OpenCodeGoApiStyle,
+  type OpenCodeGoCatalogApi,
+  type OpenCodeGoCatalogApiName,
+  type OpenCodeGoCatalogModel,
+  type OpenCodeGoUpstreamTarget,
   DEFAULT_OPENCODE_GO_INFERENCE_BASE,
   apiStyleForPath,
+  apiStyleFromCatalogApiName,
   buildOpenCodeGoUpstreamUrl,
+  catalogApiBaseUrl,
+  catalogApiStyles,
+  catalogCompatibility,
   getOpenCodeGoApiStyle,
+  modelSlug,
   normalizeOpenCodeGoBase,
+  preferredCatalogApiStyle,
+  resolveOpenCodeGoApiStyle,
+  supportsApiStyle,
 } from './opencodeGo.js';
-

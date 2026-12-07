@@ -1,45 +1,49 @@
-import { BadGatewayException, BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { once } from 'node:events';
 import { performance } from 'node:perf_hooks';
-import { getOpenCodeGoApiStyle } from '@pont/opencode-go';
+import {
+  apiStyleForPath,
+  buildOpenCodeGoUpstreamUrl,
+  catalogApiBaseUrl,
+  getOpenCodeGoApiStyle,
+  resolveOpenCodeGoApiStyle,
+  supportsApiStyle,
+  type OpenCodeGoApiStyle,
+} from '@pont/opencode-go';
 
 import { clientAuthorization } from '../auth/bearer.js';
-import { openCodeGoUpstreamUrl } from '../opencode-go/upstream-url.js';
 import { type PontConfig, pontConfigKey } from '../config/pont.config.js';
-import { parsePontModelId, resolveUpstreamModelId } from '../models/pont-model-id.js';
-import { transformModelsListJson } from '../models/transform-models-response.js';
+import { apiErrorBody, apiSkinForPath, messageFromUpstreamError } from '../http/api-error.js';
 import { type JsonObject, isJsonObject } from '../opencode-go/anthropic-bridge/json.js';
 import {
-  AnthropicToOpenAiStream,
-  anthropicMessageToOpenAiCompletion,
-  anthropicRequestToOpenAiChat,
-} from '../opencode-go/anthropic-bridge/anthropic-to-openai.js';
-import {
-  OpenAiToAnthropicStream,
-  isAnthropicModel,
-  openAiChatToAnthropicRequest,
-  openAiCompletionToAnthropicMessage,
-} from '../opencode-go/anthropic-bridge/openai-to-anthropic.js';
-import { stripUnsupportedSampling } from '../opencode-go/sampling.util.js';
-import { openAiChatToResponsesRequest } from '../opencode-go/responses-bridge/openai-to-responses.js';
-import {
-  ResponsesToOpenAiStream,
-  responsesToOpenAiCompletion,
-} from '../opencode-go/responses-bridge/responses-to-openai.js';
-import { SESSION_HEADER, resolveSessionId } from '../opencode-go/session.util.js';
+  bridgeStream,
+  translateRequestBody,
+  translateResponseBody,
+  type ApiKind,
+} from '../opencode-go/protocol-bridge/chat-bridge.js';
+import { rejectsSamplingParams } from '../opencode-go/sampling.util.js';
+import { SESSION_HEADER, resolveSession, type SessionResolution } from '../opencode-go/session.util.js';
 import { resolveClientIp } from '../logging/client-ip.js';
-import { extractUsage } from '../logging/usage.js';
 import {
   applyEndUserFromHeader,
   extractClientApp,
   extractTitle,
   parseJsonBody,
   readRequestModel,
-  PONT_END_USER_HEADER,
   resolveClientAppHeader,
+  PONT_END_USER_HEADER,
 } from '../logging/request-meta.js';
+import { extractUsage } from '../logging/usage.js';
+import { ModelCatalogService } from '../models/model-catalog.service.js';
+import { filterModels, parseModelListQuery } from '../models/model-query.js';
 import { type ProviderDefinition } from '../providers/provider-definitions.js';
 import { upstreamAuthHeaders } from '../providers/provider-auth.js';
 import { ProviderRegistry } from '../providers/provider-registry.service.js';
@@ -48,6 +52,7 @@ import { ProviderKeysService } from '../settings/provider-keys.service.js';
 import { ServicesService } from '../settings/services.service.js';
 import { RequestEventsService } from '../store/request-events.service.js';
 import { RequestLogRepository } from '../store/request-log.repository.js';
+import { ModelRoutingService, type ResolvedModel } from './model-routing.service.js';
 import { UpstreamAuthService } from './upstream-auth.service.js';
 
 const HOP_BY_HOP = new Set([
@@ -62,12 +67,26 @@ const HOP_BY_HOP = new Set([
   'host',
 ]);
 
+/**
+ * Client headers a bridge must preserve. `x-*` headers are forwarded wholesale (agent
+ * session headers, OpenRouter metadata, Anthropic betas); the rest are the documented
+ * per-upstream headers: OpenRouter app attribution (`HTTP-Referer`, `X-OpenRouter-*`),
+ * Codex's non-`x-` session headers, and standard tracing/idempotency headers.
+ */
 const FORWARD_REQUEST_HEADERS = new Set([
   'accept',
   'content-type',
   'anthropic-version',
   'anthropic-beta',
   'openai-beta',
+  'http-referer',
+  'session_id',
+  'session-id',
+  'conversation_id',
+  'traceparent',
+  'tracestate',
+  'idempotency-key',
+  'priority',
 ]);
 
 /**
@@ -78,6 +97,8 @@ const DECODED_BODY_HEADERS = new Set(['content-encoding', 'content-length']);
 
 /** Upper bound on response text kept for usage parsing (about 4 MB); streaming still passes through. */
 const MAX_CAPTURED_CHARS = 4_000_000;
+
+type PathSuffix = 'chat/completions' | 'responses' | 'messages' | 'messages/count_tokens' | 'embeddings';
 
 interface CompletionRecord {
   clientApp: string;
@@ -107,80 +128,95 @@ export class ProviderProxyService {
     private readonly providerKeys: ProviderKeysService,
     private readonly registry: ProviderRegistry,
     private readonly eligibleModels: EligibleModelsService,
+    private readonly routing: ModelRoutingService,
+    private readonly catalog: ModelCatalogService,
   ) {}
-
-  /** Single-endpoint routing: the model prefix (`openrouter-…`, `opencode-…`) picks the provider. */
-  private providerForModel(modelName: string | undefined): ProviderDefinition {
-    const parsed = modelName ? parsePontModelId(modelName) : undefined;
-    if (!parsed) {
-      throw new BadRequestException(
-        'Model must start with a provider prefix, e.g. "openrouter-…" or "opencode-…"',
-      );
-    }
-    return this.registry.get(parsed.providerId);
-  }
 
   private userAgent(): string {
     return this.configService.getOrThrow<PontConfig>(pontConfigKey).userAgent;
   }
 
-  /** Unified `/api/v1/models`: every provider that has a key, merged into one list of Pont ids. */
+  /**
+   * Unified `/api/v1/models` (also `/models/user`): every provider that has a key, merged into
+   * one OpenRouter-shaped list of Pont ids and filtered with OpenRouter's query language.
+   */
   async proxyUnifiedModels(req: Request, res: Response): Promise<void> {
-    const authorization = clientAuthorization(req.headers);
-    const username = this.upstreamAuth.authorize(authorization);
-    this.services.assertEnabled(username);
-    const freeSlugs = this.providerKeys.freeModelSlugs();
-
-    const perProvider = await Promise.all(
-      this.registry.list().map(async (provider) => {
-        const key = this.providerKeys.getKey(provider.id);
-        if (!key) {
-          return [];
-        }
-        const url =
-          provider.id === 'opencode-go'
-            ? openCodeGoUpstreamUrl(provider.baseUrl, 'models')
-            : `${provider.baseUrl}/models`;
-        const headers = upstreamAuthHeaders(provider, key);
-        headers.set('User-Agent', this.userAgent());
-        try {
-          const upstream = await fetch(url, { method: 'GET', headers });
-          if (!upstream.ok) {
-            return [];
-          }
-          const transformed: unknown = JSON.parse(transformModelsListJson(await upstream.text(), provider.id, freeSlugs));
-          return isJsonObject(transformed) && Array.isArray(transformed.data) ? transformed.data : [];
-        } catch (error) {
-          this.logger.error(`Model list failed for ${provider.id}`, error instanceof Error ? error.stack : error);
-          return [];
-        }
-      }),
-    );
+    const username = this.authorize(req);
+    const query = parseModelListQuery(req.query as Record<string, unknown>);
+    const { models, total } = await this.mergedCatalog(username, query);
 
     res.status(200);
     res.setHeader('Content-Type', 'application/json');
-    const merged = perProvider.flat().filter((item) => {
-      return isJsonObject(item) && typeof item.id === 'string' && this.eligibleModels.isEnabledForUser(username, item.id);
-    });
-    res.end(JSON.stringify({ object: 'list', data: merged }));
+    res.end(JSON.stringify({ object: 'list', data: models, total_count: total }));
   }
 
-  /** Unified `/api/v1/...`: the model prefix picks the provider. */
-  async proxyRoutedCompletion(req: Request, res: Response, pathSuffix: string): Promise<void> {
-    await this.handleCompletion(req, res, pathSuffix, '/api/v1', (model) => this.providerForModel(model));
+  /** `GET /api/v1/models/count` in the OpenRouter response shape. */
+  async proxyUnifiedModelsCount(req: Request, res: Response): Promise<void> {
+    const username = this.authorize(req);
+    const query = parseModelListQuery({ ...(req.query as Record<string, unknown>), limit: '1000', offset: '0' });
+    const { total } = await this.mergedCatalog(username, { ...query, limit: 1000, offset: 0 });
+    res.status(200);
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ data: { count: total } }));
   }
 
-  private async handleCompletion(
-    req: Request,
-    res: Response,
-    pathSuffix: string,
-    routePrefix: string,
-    providerOf: (model: string | undefined) => ProviderDefinition,
-  ): Promise<void> {
-    const startedAt = performance.now();
-    const authorization = clientAuthorization(req.headers);
-    const username = this.upstreamAuth.authorize(authorization);
+  private async mergedCatalog(
+    username: string,
+    query: ReturnType<typeof parseModelListQuery>,
+  ): Promise<{ models: Record<string, unknown>[]; total: number }> {
+    const providers = this.registry.list().filter((provider) => this.providerKeys.getKey(provider.id));
+    const lists = await Promise.all(providers.map((provider) => this.catalog.models(provider.id)));
+    const merged = lists
+      .flat()
+      .map((entry) => this.catalog.normalized(entry))
+      .filter(
+        (item) =>
+          typeof item.id === 'string' && this.eligibleModels.isEnabledForUser(username, item.id as string),
+      );
+    return filterModels(merged, query);
+  }
+
+  /**
+   * `GET /api/v1/generation?id=…` and other OpenRouter catalog endpoints. These are OpenRouter
+   * APIs; the admin's upstream key is used server-side and the response is passed through.
+   */
+  async proxyOpenRouterGet(req: Request, res: Response, path: string): Promise<void> {
+    this.authorize(req);
+    const provider = this.registry.get('openrouter');
+    const key = this.providerKeys.getKey(provider.id);
+    if (!key) {
+      throw new BadGatewayException('OpenRouter is not configured on this gateway');
+    }
+    const queryIndex = req.originalUrl.indexOf('?');
+    const search = queryIndex >= 0 ? req.originalUrl.slice(queryIndex) : '';
+    const headers = upstreamAuthHeaders(provider, key);
+    headers.set('User-Agent', this.userAgent());
+    headers.set('Accept', req.headers.accept ?? 'application/json');
+
+    let upstream: globalThis.Response;
+    try {
+      upstream = await fetch(`${provider.baseUrl}${path}${search}`, { method: 'GET', headers });
+    } catch (error) {
+      this.logger.error(`OpenRouter catalog request failed: ${path}`, error instanceof Error ? error.stack : error);
+      throw new BadGatewayException('OpenRouter is unreachable');
+    }
+    await this.pipeUpstreamResponse(upstream, res);
+  }
+
+  /** Unified inference endpoint: the model picker decides the provider and API style. */
+  async proxyRoutedCompletion(req: Request, res: Response, pathSuffix: PathSuffix): Promise<void> {
+    await this.handleCompletion(req, res, pathSuffix);
+  }
+
+  private authorize(req: Request): string {
+    const username = this.upstreamAuth.authorize(clientAuthorization(req.headers));
     this.services.assertEnabled(username);
+    return username;
+  }
+
+  private async handleCompletion(req: Request, res: Response, pathSuffix: PathSuffix): Promise<void> {
+    const startedAt = performance.now();
+    const username = this.authorize(req);
 
     let body = await this.readRequestBody(req);
     let requestBody = parseJsonBody(body);
@@ -189,107 +225,198 @@ export class ProviderProxyService {
     if (requestBody !== bodyBeforeEndUser) {
       body = Buffer.from(JSON.stringify(requestBody));
     }
-    const clientApp = extractClientApp(resolveClientAppHeader(req.headers), requestBody);
+    const clientApp = extractClientApp(
+      resolveClientAppHeader(req.headers) ?? req.headers['x-openrouter-title'] ?? req.headers['x-title'],
+      requestBody,
+    );
 
     const modelName =
       isJsonObject(requestBody) && typeof requestBody.model === 'string' ? requestBody.model : undefined;
-    this.eligibleModels.assertEligibleForUser(username, modelName);
-    const provider = providerOf(modelName);
-    const upstreamKey = this.upstreamAuth.resolveUpstreamApiKey(authorization, provider);
+    const routed = await this.routing.resolve(modelName);
+    this.eligibleModels.assertEligibleForUser(username, routed.pontModelId);
+    const provider = routed.provider;
+    const upstreamKey = this.upstreamAuth.resolveUpstreamApiKey(
+      clientAuthorization(req.headers),
+      provider,
+    );
 
-    const upstreamModel = modelName ? resolveUpstreamModelId(modelName) : undefined;
-    if (isJsonObject(requestBody) && upstreamModel && upstreamModel !== modelName) {
-      requestBody = { ...requestBody, model: upstreamModel };
+    const clientKind = clientKindForPath(pathSuffix);
+    const upstream = this.upstreamTarget(pathSuffix, clientKind, routed);
+    const bridgeKinds: { client: ApiKind; upstream: ApiKind } | undefined =
+      clientKind === 'embeddings' || upstream.kind === 'embeddings' || upstream.kind === clientKind
+        ? undefined
+        : { client: clientKind, upstream: upstream.kind };
+    const session = resolveSession({
+      headers: req.headers as Record<string, string | string[] | undefined>,
+      body: requestBody,
+      username,
+    });
+
+    if (isJsonObject(requestBody) && requestBody.model !== routed.upstreamModelId) {
+      requestBody = { ...requestBody, model: routed.upstreamModelId };
       body = Buffer.from(JSON.stringify(requestBody));
     }
-    const openCodeStyle =
-      provider.id === 'opencode-go' && upstreamModel ? getOpenCodeGoApiStyle(upstreamModel) : undefined;
-    // Claude and several OpenCode Go models are served only as Anthropic Messages; bridge OpenAI-style callers.
-    const upstreamNativeMessages =
-      provider.bridgesClaudeToChat &&
-      isJsonObject(requestBody) &&
-      typeof requestBody.model === 'string' &&
-      (isAnthropicModel(upstreamModel ?? requestBody.model) || openCodeStyle === 'messages');
-    const bridgedMessages =
-      provider.bridgesClaudeToChat &&
-      pathSuffix === 'chat/completions' &&
-      upstreamNativeMessages;
-    const bridgedAnthropicClient = pathSuffix === 'messages' && !upstreamNativeMessages;
-    if (pathSuffix === 'messages/count_tokens' && !upstreamNativeMessages) {
-      throw new BadRequestException('Token counting requires a Messages-native model (e.g. opencodego-claude-haiku-5-5).');
+    if (isJsonObject(requestBody) && provider.id === 'openrouter') {
+      const withSession = this.withSessionId(requestBody, session);
+      if (withSession !== requestBody) {
+        requestBody = withSession;
+        body = Buffer.from(JSON.stringify(requestBody));
+      }
     }
-    const bridgedResponses =
-      provider.id === 'opencode-go' &&
-      pathSuffix === 'chat/completions' &&
-      isJsonObject(requestBody) &&
-      openCodeStyle === 'responses';
-    const upstreamPath = bridgedMessages
-      ? 'messages'
-      : bridgedAnthropicClient
-        ? 'chat/completions'
-        : bridgedResponses
-          ? 'responses'
-          : pathSuffix;
-    let upstreamBody: Buffer | undefined = body;
-    if (bridgedMessages && isJsonObject(requestBody)) {
-      upstreamBody = this.sanitizeUpstreamBody(
-        Buffer.from(JSON.stringify(openAiChatToAnthropicRequest(requestBody as JsonObject))),
-      );
-    } else if (bridgedAnthropicClient && pathSuffix === 'messages' && isJsonObject(requestBody)) {
-      upstreamBody = Buffer.from(JSON.stringify(anthropicRequestToOpenAiChat(requestBody as JsonObject)));
-    } else if (bridgedResponses && isJsonObject(requestBody)) {
-      upstreamBody = Buffer.from(JSON.stringify(openAiChatToResponsesRequest(requestBody as JsonObject)));
-    } else if (provider.bridgesClaudeToChat) {
-      upstreamBody = this.sanitizeUpstreamBody(body);
+    if (isJsonObject(requestBody) && provider.id === 'opencode-go') {
+      const sanitized = this.sanitizeSampling(requestBody, routed);
+      if (sanitized !== requestBody) {
+        requestBody = sanitized;
+        body = Buffer.from(JSON.stringify(requestBody));
+      }
     }
 
-    const { sessionId, generated } = resolveSessionId(req.headers[SESSION_HEADER]);
-    const clientIp = resolveClientIp(req);
-    const url =
-      provider.id === 'opencode-go'
-        ? openCodeGoUpstreamUrl(provider.baseUrl, upstreamPath, upstreamModel ?? modelName)
-        : `${provider.baseUrl}/${upstreamPath}`;
-    const headers = this.buildUpstreamHeaders(provider, upstreamKey, sessionId, req, upstreamBody?.length);
+    let upstreamBody: Buffer | undefined = body;
+    if (bridgeKinds && isJsonObject(requestBody)) {
+      const translated = translateRequestBody(bridgeKinds.client, bridgeKinds.upstream, requestBody);
+      upstreamBody = Buffer.from(JSON.stringify(translated));
+    }
+
+    const url = this.upstreamUrl(provider, pathSuffix, upstream, routed);
+    const headers = this.buildUpstreamHeaders(provider, upstreamKey, session, req, {
+      clientKind,
+      contentLength: upstreamBody?.length,
+    });
+    const echoSessionId = provider.id === 'opencode-go' && session.generated ? session.sessionId : undefined;
 
     let status = 502;
     let captured = '';
     try {
-      const upstream = await this.fetchUpstream(provider, url, headers, upstreamBody);
-      status = upstream.status;
-      const echoSessionId = generated ? sessionId : undefined;
-      captured =
-        bridgedAnthropicClient && upstream.ok && pathSuffix === 'messages'
-          ? await this.pipeAnthropicClientBridgedResponse(
-              upstream,
-              res,
-              isJsonObject(requestBody) && requestBody.stream === true,
+      const response = await this.fetchUpstream(provider, url, headers, upstreamBody);
+      status = response.status;
+      if (!response.ok && bridgeKinds) {
+        captured = await this.failBridgedResponse(response, res, pathSuffix, echoSessionId);
+      } else {
+        captured = bridgeKinds
+          ? await this.pipeBridgedResponse(response, res, {
+              clientKind: bridgeKinds.client,
+              upstreamKind: bridgeKinds.upstream,
+              stream: isJsonObject(requestBody) && requestBody.stream === true,
               echoSessionId,
-            )
-          : bridgedMessages && upstream.ok
-            ? await this.pipeBridgedResponse(upstream, res, isJsonObject(requestBody) && requestBody.stream === true, echoSessionId)
-            : bridgedResponses && upstream.ok
-              ? await this.pipeResponsesBridgedResponse(
-                  upstream,
-                  res,
-                  isJsonObject(requestBody) && requestBody.stream === true,
-                  echoSessionId,
-                )
-              : await this.pipeUpstreamResponse(upstream, res, echoSessionId);
+              pathSuffix,
+            })
+          : await this.pipeUpstreamResponse(response, res, echoSessionId);
+      }
     } finally {
       this.recordCompletion({
         clientApp,
         username,
         provider,
-        routePrefix,
+        routePrefix: '/api/v1',
         pathSuffix,
         body: requestBody,
         status,
         captured,
         startedAt,
-        sessionId,
-        clientIp,
+        sessionId: session.sessionId,
+        clientIp: resolveClientIp(req),
       });
     }
+  }
+
+  /** Upstream protocol the request must be sent in. */
+  private upstreamTarget(
+    pathSuffix: PathSuffix,
+    clientKind: ApiKind | 'embeddings',
+    routed: ResolvedModel,
+  ): { kind: ApiKind | 'embeddings'; style?: OpenCodeGoApiStyle } {
+    if (clientKind === 'embeddings') {
+      return { kind: 'embeddings', style: 'embeddings' };
+    }
+    if (routed.provider.id !== 'opencode-go') {
+      if (pathSuffix === 'messages/count_tokens' && routed.provider.id === 'openrouter') {
+        throw new NotFoundException(
+          'OpenRouter does not expose /messages/count_tokens; use a Messages-native OpenCode Go model for token counting.',
+        );
+      }
+      return { kind: clientKind };
+    }
+
+    const entry = routed.openCodeGo;
+    const requestedStyle = apiStyleForPath(pathSuffix);
+    if (requestedStyle === 'messages' && entry && supportsApiStyle(entry, 'messages')) {
+      return { kind: 'messages', style: 'messages' };
+    }
+    const style = entry
+      ? resolveOpenCodeGoApiStyle(routed.upstreamModelId, entry)
+      : getOpenCodeGoApiStyle(routed.upstreamModelId);
+    const kind = protocolKindForGoStyle(style);
+    if (!kind) {
+      throw new BadRequestException(
+        `Model "${routed.upstreamModelId}" is only served through the OpenCode Go ${style} API, which this gateway does not expose on this endpoint.`,
+      );
+    }
+    if (pathSuffix === 'messages/count_tokens' && kind !== 'messages') {
+      throw new BadRequestException(
+        'Token counting requires a Messages-native model (for example opencode-claude-haiku-5-5).',
+      );
+    }
+    return { kind, style };
+  }
+
+  private upstreamUrl(
+    provider: ProviderDefinition,
+    pathSuffix: PathSuffix,
+    upstream: { kind: ApiKind | 'embeddings'; style?: OpenCodeGoApiStyle },
+    routed: ResolvedModel,
+  ): string {
+    if (provider.id !== 'opencode-go') {
+      return `${provider.baseUrl}/${pathSuffix}`;
+    }
+    const style = upstream.style ?? 'chat';
+    return buildOpenCodeGoUpstreamUrl(provider.baseUrl, {
+      kind: 'completion',
+      style,
+      model: routed.upstreamModelId,
+      apiBaseUrl: catalogApiBaseUrl(routed.openCodeGo, style),
+      countTokens: pathSuffix === 'messages/count_tokens',
+    });
+  }
+
+  /** Adds OpenRouter's sticky session id when the client did not set one. */
+  private withSessionId(body: JsonObject, session: SessionResolution): JsonObject {
+    if (typeof body.session_id === 'string' && body.session_id.trim()) {
+      return body;
+    }
+    return { ...body, session_id: session.sessionId };
+  }
+
+  /**
+   * Removes sampling parameters the model does not accept: catalog capabilities first
+   * (`temperature: false`), plus the Claude-name rule for newer Messages models.
+   */
+  private sanitizeSampling(body: JsonObject, routed: ResolvedModel): JsonObject {
+    const keys = new Set<string>();
+    if (rejectsSamplingParams(routed.upstreamModelId)) {
+      keys.add('temperature');
+      keys.add('top_p');
+      keys.add('top_k');
+    }
+    const capabilities = isJsonObject(routed.openCodeGo?.capabilities)
+      ? (routed.openCodeGo?.capabilities as Record<string, unknown>)
+      : {};
+    for (const key of ['temperature', 'top_p', 'top_k']) {
+      if (capabilities[key] === false) {
+        keys.add(key);
+      }
+    }
+    if (keys.size === 0) {
+      return body;
+    }
+    const copy: JsonObject = { ...body };
+    let changed = false;
+    for (const key of keys) {
+      if (key in copy) {
+        delete copy[key];
+        changed = true;
+      }
+    }
+    return changed ? copy : body;
   }
 
   private recordCompletion(record: CompletionRecord): void {
@@ -323,14 +450,6 @@ export class ProviderProxyService {
     }
   }
 
-  /** Drops sampling params (temperature/top_p/top_k) that newer Claude models reject upstream. */
-  private sanitizeUpstreamBody(body: Buffer | undefined): Buffer | undefined {
-    const parsed = parseJsonBody(body);
-    if (!isJsonObject(parsed)) return body;
-    const { body: cleaned, changed } = stripUnsupportedSampling(parsed);
-    return changed ? Buffer.from(JSON.stringify(cleaned)) : body;
-  }
-
   private async readRequestBody(req: Request): Promise<Buffer | undefined> {
     if (req.method !== 'POST' && req.method !== 'PUT' && req.method !== 'PATCH') {
       return undefined;
@@ -345,17 +464,30 @@ export class ProviderProxyService {
     return Buffer.concat(chunks);
   }
 
+  private clientUserAgent(req: Request): string | undefined {
+    const raw = req.headers['user-agent'];
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    const trimmed = typeof value === 'string' ? value.trim() : '';
+    return trimmed || undefined;
+  }
+
   private buildUpstreamHeaders(
     provider: ProviderDefinition,
     upstreamKey: string,
-    sessionId: string,
+    session: SessionResolution,
     req: Request,
-    contentLength?: number,
+    options: { clientKind: ApiKind | 'embeddings'; contentLength?: number },
   ): Headers {
     // Provider auth and default headers first; client headers below may override defaults such as anthropic-version
     const headers = upstreamAuthHeaders(provider, upstreamKey);
-    headers.set('User-Agent', this.userAgent());
-    headers.set(SESSION_HEADER, sessionId);
+    // A bridge identifies the client to the upstream (OpenCode Go asks for the agent's own UA).
+    headers.set('User-Agent', this.clientUserAgent(req) ?? this.userAgent());
+    if (provider.id === 'opencode-go' && session.sendOpencodeHeader) {
+      headers.set(SESSION_HEADER, session.sessionId);
+    }
+    if (options.clientKind === 'messages' && !headers.has('anthropic-version')) {
+      headers.set('anthropic-version', '2023-06-01');
+    }
 
     for (const [key, value] of Object.entries(req.headers)) {
       if (!value) {
@@ -363,7 +495,7 @@ export class ProviderProxyService {
       }
       const lower = key.toLowerCase();
       // Client credentials are never forwarded; the upstream key above replaces them
-      if (HOP_BY_HOP.has(lower) || lower === 'authorization' || lower === 'x-api-key') {
+      if (HOP_BY_HOP.has(lower) || lower === 'authorization' || lower === 'x-api-key' || lower === 'user-agent') {
         continue;
       }
       if (FORWARD_REQUEST_HEADERS.has(lower) || lower.startsWith('x-')) {
@@ -371,10 +503,9 @@ export class ProviderProxyService {
       }
     }
 
-    if (contentLength !== undefined) {
-      headers.set('content-length', String(contentLength));
+    if (options.contentLength !== undefined) {
+      headers.set('content-length', String(options.contentLength));
     }
-
     return headers;
   }
 
@@ -396,210 +527,45 @@ export class ProviderProxyService {
     }
   }
 
-  /**
-   * Converts an Anthropic Messages response into OpenAI chat format while streaming it to the client.
-   * Returns the converted text for usage parsing.
-   */
-  private async pipeResponsesBridgedResponse(
-    upstream: globalThis.Response,
-    res: Response,
-    stream: boolean,
-    echoSessionId?: string,
-  ): Promise<string> {
-    res.status(upstream.status);
-    res.setHeader('Content-Type', stream ? 'text/event-stream' : 'application/json');
-    if (echoSessionId) {
-      res.setHeader(SESSION_HEADER, echoSessionId);
-    }
-    if (!upstream.body) {
-      res.end();
-      return '';
-    }
-
-    const reader = upstream.body.getReader();
-    res.on('close', () => {
-      void reader.cancel().catch(() => undefined);
-    });
-
-    const decoder = new TextDecoder();
-    let captured = '';
-    const emit = (text: string): void => {
-      if (!text) {
+  /** Copies upstream response headers, skipping hop-by-hop and stale body-encoding headers. */
+  private copyResponseHeaders(upstream: globalThis.Response, res: Response, contentType?: string): void {
+    upstream.headers.forEach((value, key) => {
+      const lower = key.toLowerCase();
+      if (HOP_BY_HOP.has(lower) || DECODED_BODY_HEADERS.has(lower) || lower === 'content-type') {
         return;
       }
-      if (captured.length < MAX_CAPTURED_CHARS) {
-        captured += text;
-      }
-      res.write(text);
-    };
-
-    if (stream) {
-      const converter = new ResponsesToOpenAiStream();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        emit(converter.feed(decoder.decode(value, { stream: true })));
-      }
-      emit(converter.feed(decoder.decode()));
-      emit(converter.flush());
-      res.end();
-      return captured;
+      res.setHeader(key, value);
+    });
+    if (contentType) {
+      res.setHeader('Content-Type', contentType);
     }
-
-    let raw = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      raw += decoder.decode(value, { stream: true });
-    }
-    raw += decoder.decode();
-    try {
-      const response: unknown = JSON.parse(raw);
-      emit(JSON.stringify(responsesToOpenAiCompletion(response as JsonObject)));
-    } catch {
-      emit(raw);
-    }
-    res.end();
-    return captured;
   }
 
-  /** OpenAI upstream → Anthropic Messages SSE or JSON for Claude Code and other Anthropic clients. */
-  private async pipeAnthropicClientBridgedResponse(
+  /** Translates an upstream error into the client's API skin on bridged paths. */
+  private async failBridgedResponse(
     upstream: globalThis.Response,
     res: Response,
-    stream: boolean,
+    pathSuffix: PathSuffix,
     echoSessionId?: string,
   ): Promise<string> {
+    const text = await upstream.text();
+    let payload: unknown;
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = text;
+    }
+    const message = messageFromUpstreamError(payload) ?? `Upstream returned ${upstream.status}`;
+    const body = apiErrorBody(apiSkinForPath(pathSuffix), { status: upstream.status, message });
+    const serialized = JSON.stringify(body);
+
     res.status(upstream.status);
-    res.setHeader('Content-Type', stream ? 'text/event-stream' : 'application/json');
+    this.copyResponseHeaders(upstream, res, 'application/json');
     if (echoSessionId) {
       res.setHeader(SESSION_HEADER, echoSessionId);
     }
-    if (!upstream.body) {
-      res.end();
-      return '';
-    }
-
-    const reader = upstream.body.getReader();
-    res.on('close', () => {
-      void reader.cancel().catch(() => undefined);
-    });
-
-    const decoder = new TextDecoder();
-    let captured = '';
-    const emit = (text: string): void => {
-      if (!text) {
-        return;
-      }
-      if (captured.length < MAX_CAPTURED_CHARS) {
-        captured += text;
-      }
-      res.write(text);
-    };
-
-    if (stream) {
-      const converter = new OpenAiToAnthropicStream();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        emit(converter.feed(decoder.decode(value, { stream: true })));
-      }
-      emit(converter.feed(decoder.decode()));
-      emit(converter.flush());
-      res.end();
-      return captured;
-    }
-
-    let raw = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      raw += decoder.decode(value, { stream: true });
-    }
-    raw += decoder.decode();
-    try {
-      const completion: unknown = JSON.parse(raw);
-      emit(JSON.stringify(openAiCompletionToAnthropicMessage(completion as JsonObject)));
-    } catch {
-      emit(raw);
-    }
-    res.end();
-    return captured;
-  }
-
-  private async pipeBridgedResponse(
-    upstream: globalThis.Response,
-    res: Response,
-    stream: boolean,
-    echoSessionId?: string,
-  ): Promise<string> {
-    res.status(upstream.status);
-    res.setHeader('Content-Type', stream ? 'text/event-stream' : 'application/json');
-    if (echoSessionId) {
-      res.setHeader(SESSION_HEADER, echoSessionId);
-    }
-    if (!upstream.body) {
-      res.end();
-      return '';
-    }
-
-    const reader = upstream.body.getReader();
-    res.on('close', () => {
-      void reader.cancel().catch(() => undefined);
-    });
-
-    const decoder = new TextDecoder();
-    let captured = '';
-    const emit = (text: string): void => {
-      if (!text) {
-        return;
-      }
-      if (captured.length < MAX_CAPTURED_CHARS) {
-        captured += text;
-      }
-      res.write(text);
-    };
-
-    if (stream) {
-      const converter = new AnthropicToOpenAiStream();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        emit(converter.feed(decoder.decode(value, { stream: true })));
-      }
-      emit(converter.feed(decoder.decode()));
-      emit(converter.flush());
-      res.end();
-      return captured;
-    }
-
-    let raw = '';
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      raw += decoder.decode(value, { stream: true });
-    }
-    raw += decoder.decode();
-    try {
-      const message: unknown = JSON.parse(raw);
-      emit(JSON.stringify(anthropicMessageToOpenAiCompletion(message as JsonObject)));
-    } catch {
-      emit(raw);
-    }
-    res.end();
-    return captured;
+    res.end(serialized);
+    return serialized;
   }
 
   /** Streams the upstream response to the client and returns the captured text for usage parsing. */
@@ -609,13 +575,7 @@ export class ProviderProxyService {
     echoSessionId?: string,
   ): Promise<string> {
     res.status(upstream.status);
-    upstream.headers.forEach((value, key) => {
-      const lower = key.toLowerCase();
-      if (HOP_BY_HOP.has(lower) || DECODED_BODY_HEADERS.has(lower)) {
-        return;
-      }
-      res.setHeader(key, value);
-    });
+    this.copyResponseHeaders(upstream, res, upstream.headers.get('content-type') ?? undefined);
     if (echoSessionId) {
       res.setHeader(SESSION_HEADER, echoSessionId);
     }
@@ -646,5 +606,125 @@ export class ProviderProxyService {
     captured += decoder.decode();
     res.end();
     return captured;
+  }
+
+  /** Streams a protocol-bridged response, converting SSE events or the JSON body to the client skin. */
+  private async pipeBridgedResponse(
+    upstream: globalThis.Response,
+    res: Response,
+    options: {
+      clientKind: ApiKind;
+      upstreamKind: ApiKind;
+      stream: boolean;
+      echoSessionId?: string;
+      pathSuffix: PathSuffix;
+    },
+  ): Promise<string> {
+    res.status(upstream.status);
+    this.copyResponseHeaders(upstream, res, options.stream ? 'text/event-stream' : 'application/json');
+    if (options.echoSessionId) {
+      res.setHeader(SESSION_HEADER, options.echoSessionId);
+    }
+    if (!upstream.body) {
+      res.end();
+      return '';
+    }
+
+    const reader = upstream.body.getReader();
+    res.on('close', () => {
+      void reader.cancel().catch(() => undefined);
+    });
+
+    const decoder = new TextDecoder();
+    let captured = '';
+    const emit = async (text: string): Promise<void> => {
+      if (!text) {
+        return;
+      }
+      if (captured.length < MAX_CAPTURED_CHARS) {
+        captured += text;
+      }
+      if (!res.write(text)) {
+        await Promise.race([once(res, 'drain'), once(res, 'close')]);
+      }
+    };
+
+    if (options.stream) {
+      const converter = bridgeStream(options.clientKind, options.upstreamKind);
+      if (!converter) {
+        res.end();
+        return captured;
+      }
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        await emit(converter.feed(decoder.decode(value, { stream: true })));
+      }
+      await emit(converter.feed(decoder.decode()));
+      await emit(converter.flush());
+      res.end();
+      return captured;
+    }
+
+    let raw = '';
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+    raw += decoder.decode();
+    let payload: unknown;
+    try {
+      payload = JSON.parse(raw);
+    } catch {
+      await emit(raw);
+      res.end();
+      return captured;
+    }
+    if (isJsonObject(payload) && isJsonObject(payload.error)) {
+      const message = messageFromUpstreamError(payload) ?? 'Upstream generation failed';
+      res.status(502);
+      await emit(JSON.stringify(apiErrorBody(apiSkinForPath(options.pathSuffix), { status: 502, message })));
+      res.end();
+      return captured;
+    }
+    await emit(
+      JSON.stringify(
+        translateResponseBody(options.clientKind, options.upstreamKind, isJsonObject(payload) ? payload : {}),
+      ),
+    );
+    res.end();
+    return captured;
+  }
+}
+
+function clientKindForPath(pathSuffix: PathSuffix): ApiKind | 'embeddings' {
+  switch (pathSuffix) {
+    case 'chat/completions':
+      return 'chat';
+    case 'responses':
+      return 'responses';
+    case 'messages':
+    case 'messages/count_tokens':
+      return 'messages';
+    case 'embeddings':
+      return 'embeddings';
+  }
+}
+
+function protocolKindForGoStyle(style: OpenCodeGoApiStyle): ApiKind | undefined {
+  switch (style) {
+    case 'chat':
+      return 'chat';
+    case 'messages':
+      return 'messages';
+    case 'responses':
+      return 'responses';
+    default:
+      return undefined;
   }
 }
