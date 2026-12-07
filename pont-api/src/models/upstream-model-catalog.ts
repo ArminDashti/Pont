@@ -37,15 +37,28 @@ function pricingFieldsFromRecord(pricing: Record<string, unknown>): CatalogPrici
   };
 }
 
+/**
+ * Formats a USD price per million tokens as a decimal USD-per-token string.
+ * OpenRouter-style pricing strings are decimal; `String(n / 1e6)` would emit exponent
+ * notation (e.g. `1.5e-7`), which clients cannot parse as a price.
+ */
+export function perTokenPriceString(perMillionUsd: number): string {
+  if (perMillionUsd === 0) {
+    return '0';
+  }
+  const perToken = perMillionUsd / 1_000_000;
+  return perToken.toFixed(18).replace(/0+$/, '').replace(/\.$/, '');
+}
+
 /** OpenCode Go /models uses `cost.text` with USD per 1M tokens (base tier, no context overrides). */
 function perMillionUsdToPerTokenString(price: unknown): string | null {
   if (typeof price === 'number' && Number.isFinite(price)) {
-    return String(price / 1_000_000);
+    return perTokenPriceString(price);
   }
   if (typeof price === 'string' && price.trim()) {
     const n = Number(price.trim());
     if (Number.isFinite(n)) {
-      return String(n / 1_000_000);
+      return perTokenPriceString(n);
     }
   }
   return null;

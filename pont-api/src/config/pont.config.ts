@@ -15,6 +15,10 @@ export interface PontConfig {
   port: number;
   webuiOrigin: string;
   webuiDist: string | undefined;
+  /** How long a provider `/models` catalog stays fresh (ms). */
+  modelCatalogTtlMs: number;
+  /** Timeout for a provider `/models` request (ms). */
+  modelCatalogTimeoutMs: number;
 }
 
 export default registerAs(
@@ -30,5 +34,7 @@ export default registerAs(
     port: Number(process.env.PONT_PORT ?? 9880),
     webuiOrigin: process.env.PONT_WEBUI_ORIGIN?.trim() || 'http://127.0.0.1:9881',
     webuiDist: process.env.PONT_WEBUI_DIST?.trim() ? resolve(process.env.PONT_WEBUI_DIST.trim()) : undefined,
+    modelCatalogTtlMs: Number(process.env.PONT_MODEL_CATALOG_TTL_MS ?? 300_000),
+    modelCatalogTimeoutMs: Number(process.env.PONT_MODEL_CATALOG_TIMEOUT_MS ?? 20_000),
   }),
 );
