@@ -76,13 +76,13 @@ const GO_MESSAGES_MODEL = {
   recommended_api: 'messages',
 };
 
-function createService(options?: { ttlMs?: number; freeSlugs?: string[] }) {
+function createService(options?: { ttlMs?: number; freeSlugs?: string[]; key?: string }) {
   const registry = {
     list: () => [OPENROUTER, OPENCODE_GO],
     get: (id: string) => (id === 'openrouter' ? OPENROUTER : OPENCODE_GO),
   } as unknown as ProviderRegistry;
   const providerKeys = {
-    getKey: () => undefined,
+    getKey: () => options?.key,
     freeModelSlugs: () => new Set(options?.freeSlugs ?? []),
   } as unknown as ProviderKeysService;
   const configService = {
@@ -220,5 +220,26 @@ describe('ModelCatalogService', () => {
       'opencode-deepseek-v4.1-flash-free',
       'opencode-claude-haiku-5-5',
     ]);
+  });
+
+  it('reads public catalogs anonymously and retries with a key only on 401', async () => {
+    const attempts: Headers[] = [];
+    const mock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== 'https://opencode.ai/inference/go/v1/models') {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      attempts.push(init?.headers as Headers);
+      if (attempts.length === 1) {
+        return new Response(JSON.stringify({ error: { message: 'invalid key' } }), { status: 401 });
+      }
+      return new Response(JSON.stringify({ data: [GO_MODEL] }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', mock);
+    const service = createService({ key: 'stored-key' });
+    const models = await service.models('opencode-go');
+
+    expect(models.map((model) => model.upstreamId)).toEqual(['deepseek-v4.1-flash']);
+    expect(attempts[0].get('Authorization')).toBeNull();
+    expect(attempts[1].get('Authorization')).toBe('Bearer stored-key');
   });
 });

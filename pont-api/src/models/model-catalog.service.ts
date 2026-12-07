@@ -281,7 +281,10 @@ export class ModelCatalogService implements OnModuleInit {
 
   /** OpenRouter-style normalized catalog entry for an OpenCode Go model. */
   normalized(model: CatalogModel): Record<string, unknown> {
-    return model.openCodeGo ? normalizeGoModel(model.openCodeGo, model.pontId) : model.raw;
+    if (model.openCodeGo) {
+      return normalizeGoModel(model.openCodeGo, model.pontId);
+    }
+    return { ...model.raw, id: model.pontId };
   }
 
   invalidate(providerId?: ProviderId): void {
@@ -330,15 +333,21 @@ export class ModelCatalogService implements OnModuleInit {
       providerId === 'opencode-go'
         ? buildOpenCodeGoUpstreamUrl(provider.baseUrl, { kind: 'models' })
         : `${provider.baseUrl}/models`;
-    const headers = key ? upstreamAuthHeaders(provider, key) : new Headers();
-    headers.set('User-Agent', this.userAgent());
-    headers.set('Accept', 'application/json');
 
-    const response = await fetch(url, {
-      method: 'GET',
-      headers,
-      signal: AbortSignal.timeout(this.timeoutMs),
-    });
+    // The OpenRouter and OpenCode Go catalogs are public and reject *invalid* credentials,
+    // so read them anonymously first and only authenticate when the endpoint demands it.
+    const anonymous = new Headers({ 'User-Agent': this.userAgent(), Accept: 'application/json' });
+    let response = await fetch(url, { method: 'GET', headers: anonymous, signal: AbortSignal.timeout(this.timeoutMs) });
+    if (response.status === 401 && key) {
+      const authenticated = upstreamAuthHeaders(provider, key);
+      authenticated.set('User-Agent', this.userAgent());
+      authenticated.set('Accept', 'application/json');
+      response = await fetch(url, {
+        method: 'GET',
+        headers: authenticated,
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    }
     if (!response.ok) {
       throw new Error(`GET ${url} returned ${response.status}`);
     }

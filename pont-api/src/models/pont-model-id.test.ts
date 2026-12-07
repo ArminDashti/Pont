@@ -43,6 +43,11 @@ describe('pont-model-id', () => {
     expect(resolveUpstreamModelId('openrouter-liquid-lfm-2.5-2.6b-free')).toBe('liquid/lfm-2.5-2.6b:free');
   });
 
+  it('round-trips OpenCode Go free model slugs', () => {
+    expect(resolveUpstreamModelId('opencode-longcat-2.5-preview-free')).toBe('longcat-2.5-preview-free');
+    expect(resolveUpstreamModelId('opencode-iceman-contributor-free')).toBe('iceman-contributor-free');
+  });
+
   it('encodes pont ids', () => {
     expect(encodePontModelId('opencode-go', 'glm-5', { freeTier: true })).toBe('opencode-glm-5-free');
     expect(encodePontModelId('openrouter', 'gpt-4o')).toBe('openrouter-gpt-4o');

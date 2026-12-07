@@ -88,17 +88,27 @@ export class ModelRoutingService {
 
   /**
    * Unlisted native id. A slash means an OpenRouter `author/slug` id (OpenRouter itself
-   * decides whether the model exists); otherwise the id belongs to OpenCode Go, whose
-   * catalog is the primary model namespace of this gateway.
+   * decides whether the model exists). A bare id must be listed by the OpenCode Go catalog;
+   * if that catalog is unavailable, the slug is passed through so prefixed and native ids
+   * keep working during an upstream outage.
    */
   private fromNativeId(modelId: string): ResolvedModel {
-    const providerId = modelId.includes('/') ? 'openrouter' : 'opencode-go';
-    const provider = this.registry.get(providerId);
+    if (modelId.includes('/')) {
+      const provider = this.registry.get('openrouter');
+      return {
+        provider,
+        pontModelId: encodePontModelId('openrouter', modelId),
+        upstreamModelId: modelId,
+      };
+    }
+    if (this.catalog.peek('opencode-go').length > 0) {
+      throw new BadRequestException(`Unknown model "${modelId}". ${MODEL_FORMS}`);
+    }
+    const provider = this.registry.get('opencode-go');
     return {
       provider,
-      pontModelId: encodePontModelId(providerId, modelId),
+      pontModelId: encodePontModelId('opencode-go', modelId),
       upstreamModelId: modelId,
-      openCodeGo: providerId === 'opencode-go' ? this.catalog.peekGoModel(modelId) : undefined,
     };
   }
 }

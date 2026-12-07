@@ -77,13 +77,13 @@ export function errorMapping(status: number): ErrorMapping {
   }
 }
 
-/** Which client-facing skin a gateway path speaks. */
+/** Which client-facing skin a gateway path (or bare path suffix) speaks. */
 export function apiSkinForPath(path: string): ApiSkin {
   const clean = path.split('?')[0]!.replace(/\/+$/, '');
-  if (/\/messages(\/count_tokens)?$/.test(clean)) {
+  if (/(^|\/)messages(\/count_tokens)?$/.test(clean)) {
     return 'anthropic';
   }
-  if (/\/responses$/.test(clean)) {
+  if (/(^|\/)responses$/.test(clean)) {
     return 'responses';
   }
   return 'openrouter';

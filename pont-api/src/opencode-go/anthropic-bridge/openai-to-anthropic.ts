@@ -233,6 +233,9 @@ export function openAiChatToAnthropicRequest(body: JsonObject): JsonObject {
     const toolChoice = convertToolChoice(body.tool_choice, body.parallel_tool_calls);
     if (toolChoice) {
       request.tool_choice = toolChoice;
+    } else if (body.parallel_tool_calls === false) {
+      // OpenAI defaults to tool_choice "auto"; carry the parallel-call restriction across.
+      request.tool_choice = { type: 'auto', disable_parallel_tool_use: true };
     }
   } else if (tools && body.tool_choice === 'none') {
     request.tool_choice = { type: 'none' };

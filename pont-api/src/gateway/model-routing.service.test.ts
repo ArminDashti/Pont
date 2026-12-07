@@ -146,8 +146,12 @@ describe('ModelRoutingService', () => {
     expect(resolved.upstreamModelId).toBe('brand-new-vendor/model-x:online');
   });
 
-  it('treats unlisted bare ids as OpenCode Go slugs', async () => {
-    const resolved = await createRouting().resolve('brand-new-go-model-free');
+  it('rejects unlisted bare ids once the OpenCode Go catalog is loaded', async () => {
+    await expect(createRouting().resolve('brand-new-go-model-free')).rejects.toThrow(/Unknown model/);
+  });
+
+  it('passes bare ids through when the OpenCode Go catalog is unavailable', async () => {
+    const resolved = await createRouting({ cold: true }).resolve('brand-new-go-model-free');
     expect(resolved.provider.id).toBe('opencode-go');
     expect(resolved.upstreamModelId).toBe('brand-new-go-model-free');
     expect(resolved.pontModelId).toBe('opencode-brand-new-go-model-free');

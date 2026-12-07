@@ -41,20 +41,20 @@ function convertAnthropicTools(tools: unknown): JsonObject[] | undefined {
   return converted.length > 0 ? converted : undefined;
 }
 
-function convertAnthropicToolChoice(choice: unknown): JsonObject | undefined {
+function applyToolChoice(request: JsonObject, body: JsonObject): void {
+  const choice = body.tool_choice;
   if (!isJsonObject(choice)) {
-    return undefined;
-  }
-  if (choice.type === 'auto') {
-    return { type: 'function', function: { name: '*' } };
+    return;
   }
   if (choice.type === 'any') {
-    return { type: 'any' };
+    request.tool_choice = 'required';
+  } else if (choice.type === 'tool' && typeof choice.name === 'string') {
+    request.tool_choice = { type: 'function', function: { name: choice.name } };
   }
-  if (choice.type === 'tool' && typeof choice.name === 'string') {
-    return { type: 'function', function: { name: choice.name } };
+  // 'auto' (and absent) keep OpenAI's default.
+  if (choice.disable_parallel_tool_use === true) {
+    request.parallel_tool_calls = false;
   }
-  return undefined;
 }
 
 /** OpenAI-compatible reasoning controls from Anthropic `thinking` / `output_config`. */
@@ -215,19 +215,7 @@ export function anthropicRequestToOpenAiChat(body: JsonObject): JsonObject {
   const tools = convertAnthropicTools(body.tools);
   if (tools) {
     request.tools = tools;
-    const toolChoice = convertAnthropicToolChoice(body.tool_choice);
-    if (isJsonObject(body.tool_choice) && body.tool_choice.disable_parallel_tool_use === true) {
-      request.parallel_tool_calls = false;
-    }
-    if (toolChoice) {
-      if (toolChoice.type === 'function' && isJsonObject(toolChoice.function) && toolChoice.function.name === '*') {
-        // OpenAI has no "auto" object; omit tool_choice to keep the default.
-      } else if (toolChoice.type === 'any') {
-        request.tool_choice = 'required';
-      } else {
-        request.tool_choice = toolChoice;
-      }
-    }
+    applyToolChoice(request, body);
   }
 
   const metadata = isJsonObject(body.metadata) ? body.metadata : undefined;
