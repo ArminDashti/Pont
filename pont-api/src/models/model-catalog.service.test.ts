@@ -124,11 +124,11 @@ describe('ModelCatalogService', () => {
     const models = await service.models('openrouter');
 
     expect(models.map((model) => [model.upstreamId, model.pontId])).toEqual([
-      ['anthropic/claude-sonnet-4.5', 'openrouter-anthropic-claude-sonnet-4.5'],
-      ['z-ai/glm-5.3', 'openrouter-z-ai-glm-5.3'],
-      ['arcee-ai/trinity-large', 'openrouter-arcee-ai-trinity-large'],
-      ['01-ai/yi-large', 'openrouter-01-ai-yi-large'],
-      ['deepseek/deepseek-chat-v4:free', 'openrouter-deepseek-deepseek-chat-v4-free'],
+      ['anthropic/claude-sonnet-4.5', 'or-anthropic-claude-sonnet-4.5'],
+      ['z-ai/glm-5.3', 'or-z-ai-glm-5.3'],
+      ['arcee-ai/trinity-large', 'or-arcee-ai-trinity-large'],
+      ['01-ai/yi-large', 'or-01-ai-yi-large'],
+      ['deepseek/deepseek-chat-v4:free', 'or-deepseek-deepseek-chat-v4-free'],
     ]);
   });
 
@@ -139,7 +139,7 @@ describe('ModelCatalogService', () => {
     const normalized = service.normalized(model);
 
     expect(normalized).toMatchObject({
-      id: 'opencode-deepseek-v4.1-flash',
+      id: 'ocg-deepseek-v4.1-flash',
       name: 'DeepSeek V4.1 Flash 1017',
       context_length: 1000000,
       architecture: { input_modalities: ['text', 'image', 'file'], output_modalities: ['text'] },
@@ -195,10 +195,10 @@ describe('ModelCatalogService', () => {
 
     expect((await service.findNative('z-ai/glm-5.3'))?.providerId).toBe('openrouter');
     expect((await service.findNative('deepseek/deepseek-chat-v4:free'))?.pontId).toBe(
-      'openrouter-deepseek-deepseek-chat-v4-free',
+      'or-deepseek-deepseek-chat-v4-free',
     );
     expect((await service.findNative('deepseek-v4.1-flash'))?.providerId).toBe('opencode-go');
-    expect((await service.findNative('claude-haiku-5-5'))?.pontId).toBe('opencode-claude-haiku-5-5');
+    expect((await service.findNative('claude-haiku-5-5'))?.pontId).toBe('ocg-claude-haiku-5-5');
     expect(await service.findNative('unknown/model')).toBeUndefined();
   });
 
@@ -209,7 +209,7 @@ describe('ModelCatalogService', () => {
 
     const entry = service.peekGoModel('claude-haiku-5-5');
     expect(entry?.recommended_api).toBe('messages');
-    expect(service.pontIdFor('opencode-go', 'claude-haiku-5-5')).toBe('opencode-claude-haiku-5-5');
+    expect(service.pontIdFor('opencode-go', 'claude-haiku-5-5')).toBe('ocg-claude-haiku-5-5');
   });
 
   it('honours configured free model slugs when encoding ids', async () => {
@@ -217,8 +217,8 @@ describe('ModelCatalogService', () => {
     const service = createService({ freeSlugs: ['deepseek-v4.1-flash'] });
     const models = await service.models('opencode-go');
     expect(models.map((model) => model.pontId)).toEqual([
-      'opencode-deepseek-v4.1-flash-free',
-      'opencode-claude-haiku-5-5',
+      'ocg-deepseek-v4.1-flash-free',
+      'ocg-claude-haiku-5-5',
     ]);
   });
 

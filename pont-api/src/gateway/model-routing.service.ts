@@ -23,7 +23,7 @@ export interface ResolvedModel {
 }
 
 const MODEL_FORMS =
-  'Use a Pont model id such as "openrouter-anthropic-claude-sonnet-4.5" or "opencode-kimi-k3", ' +
+  'Use a Pont model id such as "or-anthropic-claude-sonnet-4.5" or "ocg-kimi-k3", ' +
   'or an upstream model id such as "anthropic/claude-sonnet-4.5" (OpenRouter) or "kimi-k3" (OpenCode Go).';
 
 /**

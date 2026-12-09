@@ -353,7 +353,7 @@ export class ProviderProxyService {
     }
     if (pathSuffix === 'messages/count_tokens' && kind !== 'messages') {
       throw new BadRequestException(
-        'Token counting requires a Messages-native model (for example opencode-claude-haiku-5-5).',
+        'Token counting requires a Messages-native model (for example ocg-claude-haiku-5-5).',
       );
     }
     return { kind, style };

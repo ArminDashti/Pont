@@ -1,8 +1,8 @@
 import type { ProviderId } from '../providers/provider-definitions.js';
 
-const PONT_PROVIDER_PREFIX = /^(opencodezen|opencodego|openai|opencode|openrouter)-(.+)$/i;
+const PONT_PROVIDER_PREFIX = /^(opencodezen|openai|ocg|or)-(.+)$/i;
 
-export type PontProviderPrefix = 'opencodezen' | 'opencodego' | 'openai' | 'opencode' | 'openrouter';
+export type PontProviderPrefix = 'opencodezen' | 'openai' | 'ocg' | 'or';
 
 export interface ParsedPontModelId {
   pontPrefix: PontProviderPrefix;
@@ -12,15 +12,15 @@ export interface ParsedPontModelId {
 }
 
 export function pontPrefixForProvider(providerId: ProviderId): PontProviderPrefix {
-  if (providerId === 'opencode-go') return 'opencode';
+  if (providerId === 'opencode-go') return 'ocg';
   if (providerId === 'opencode-zen') return 'opencodezen';
   if (providerId === 'openai') return 'openai';
-  return 'openrouter';
+  return 'or';
 }
 
 export function providerIdFromPontPrefix(prefix: string): ProviderId | undefined {
   const lower = prefix.toLowerCase();
-  if (lower === 'opencodego' || lower === 'opencode') {
+  if (lower === 'ocg') {
     return 'opencode-go';
   }
   if (lower === 'opencodezen') {
@@ -29,7 +29,7 @@ export function providerIdFromPontPrefix(prefix: string): ProviderId | undefined
   if (lower === 'openai') {
     return 'openai';
   }
-  if (lower === 'openrouter') {
+  if (lower === 'or') {
     return 'openrouter';
   }
   return undefined;

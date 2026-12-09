@@ -5,7 +5,7 @@ import { ProviderProxyService } from './provider-proxy.service.js';
 
 /**
  * One endpoint for every provider: the model id picks the upstream, and both Pont ids
- * (`openrouter-…`, `opencode-…`) and native upstream ids are accepted. Served on
+ * (`or-…`, `ocg-…`) and native upstream ids are accepted. Served on
  * `/api/v1/...` and, like OpenCode Go, on `/v1/...`.
  */
 @Controller(['api/v1', 'v1'])
