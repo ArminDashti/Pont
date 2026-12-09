@@ -95,7 +95,7 @@ function goEntry(
 ): CatalogModel {
   return {
     providerId: 'opencode-go',
-    pontId: `opencode-${id}`,
+    pontId: `ocg-${id}`,
     upstreamId: id,
     raw: { id },
     openCodeGo: { id, recommended_api: recommended, api, ...extra },
@@ -109,7 +109,7 @@ const catalogEntries: CatalogModel[] = [
   goEntry('grok-4.7', 'responses', { responses: { base_url: `${OPENCODE_GO_BASE_URL}/openai/v1` } }),
   {
     providerId: 'openrouter',
-    pontId: 'openrouter-openai-gpt-4o',
+    pontId: 'or-openai-gpt-4o',
     upstreamId: 'openai/gpt-4o',
     raw: { id: 'openai/gpt-4o' },
   },
@@ -203,7 +203,7 @@ describe('ProviderProxyService', () => {
     const res = await run(
       proxy,
       'chat/completions',
-      { model: 'opencode-longcat-2.5-preview-free', messages: [{ role: 'user', content: 'Hello there' }] },
+      { model: 'ocg-longcat-2.5-preview-free', messages: [{ role: 'user', content: 'Hello there' }] },
       { [SESSION_HEADER]: 'task-abc' },
     );
 
@@ -238,8 +238,8 @@ describe('ProviderProxyService', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const { proxy, insert, eligibleModels } = createProxy();
-    eligibleModels.setEnabled(['openrouter-openai-gpt-4o']);
-    await run(proxy, 'chat/completions', { model: 'openrouter-openai-gpt-4o', messages: [] });
+    eligibleModels.setEnabled(['or-openai-gpt-4o']);
+    await run(proxy, 'chat/completions', { model: 'or-openai-gpt-4o', messages: [] });
 
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(insert.mock.calls[0][0]).toMatchObject({
@@ -281,12 +281,12 @@ describe('ProviderProxyService', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const { proxy, eligibleModels } = createProxy();
-    eligibleModels.setEnabled(['openrouter-openai-gpt-4o']);
+    eligibleModels.setEnabled(['or-openai-gpt-4o']);
     const res = await run(
       proxy,
       'messages',
       {
-        model: 'openrouter-openai-gpt-4o',
+        model: 'or-openai-gpt-4o',
         max_tokens: 64,
         messages: [{ role: 'user', content: [{ type: 'text', text: 'Hello from Claude Code' }] }],
       },
@@ -324,7 +324,7 @@ describe('ProviderProxyService', () => {
 
     const { proxy } = createProxy();
     const res = await run(proxy, 'chat/completions', {
-      model: 'opencode-qwen4-max',
+      model: 'ocg-qwen4-max',
       max_tokens: 64,
       messages: [{ role: 'user', content: 'Hello' }],
     });
@@ -363,7 +363,7 @@ describe('ProviderProxyService', () => {
 
     const { proxy } = createProxy();
     const res = await run(proxy, 'chat/completions', {
-      model: 'opencode-grok-4.7',
+      model: 'ocg-grok-4.7',
       messages: [{ role: 'user', content: 'Hello' }],
     });
 
@@ -381,7 +381,7 @@ describe('ProviderProxyService', () => {
 
     const { proxy } = createProxy();
     const res = await run(proxy, 'chat/completions', {
-      model: 'opencode-qwen4-max',
+      model: 'ocg-qwen4-max',
       messages: [{ role: 'user', content: 'Hello' }],
     });
 
@@ -399,7 +399,7 @@ describe('ProviderProxyService', () => {
 
     const { proxy } = createProxy();
     const res = await run(proxy, 'messages', {
-      model: 'opencode-glm-5.4',
+      model: 'ocg-glm-5.4',
       max_tokens: 8,
       messages: [{ role: 'user', content: 'Hello' }],
     });
@@ -422,7 +422,7 @@ describe('ProviderProxyService', () => {
     await run(
       proxy,
       'chat/completions',
-      { model: 'opencode-glm-5.4', messages: [{ role: 'user', content: 'hi' }] },
+      { model: 'ocg-glm-5.4', messages: [{ role: 'user', content: 'hi' }] },
       { 'user-agent': 'claude-cli/2.1.0 (external, cli)' },
     );
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -441,7 +441,7 @@ describe('ProviderProxyService', () => {
     await run(
       proxy,
       'chat/completions',
-      { model: 'opencode-glm-5.4', messages: [{ role: 'user', content: 'hi' }] },
+      { model: 'ocg-glm-5.4', messages: [{ role: 'user', content: 'hi' }] },
       { session_id: 'codex-session-1' },
     );
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -456,7 +456,7 @@ describe('ProviderProxyService', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const { proxy } = createProxy();
-    const body = { model: 'opencode-glm-5.4', messages: [{ role: 'user', content: 'same conversation' }] };
+    const body = { model: 'ocg-glm-5.4', messages: [{ role: 'user', content: 'same conversation' }] };
     const first = await run(proxy, 'chat/completions', body);
     const second = await run(proxy, 'chat/completions', body);
 
@@ -474,9 +474,9 @@ describe('ProviderProxyService', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const { proxy, eligibleModels } = createProxy();
-    eligibleModels.setEnabled(['openrouter-openai-gpt-4o']);
+    eligibleModels.setEnabled(['or-openai-gpt-4o']);
     await run(proxy, 'chat/completions', {
-      model: 'openrouter-openai-gpt-4o',
+      model: 'or-openai-gpt-4o',
       session_id: 'client-session',
       messages: [{ role: 'user', content: 'hi' }],
     });
@@ -494,11 +494,11 @@ describe('ProviderProxyService', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const { proxy, eligibleModels } = createProxy();
-    eligibleModels.setEnabled(['openrouter-openai-gpt-4o']);
+    eligibleModels.setEnabled(['or-openai-gpt-4o']);
     await run(
       proxy,
       'chat/completions',
-      { model: 'openrouter-openai-gpt-4o', messages: [{ role: 'user', content: 'hi' }] },
+      { model: 'or-openai-gpt-4o', messages: [{ role: 'user', content: 'hi' }] },
       {
         'http-referer': 'https://app.example',
         'x-openrouter-title': 'My App',
@@ -511,7 +511,7 @@ describe('ProviderProxyService', () => {
   it('rejects OpenRouter models until an admin enables them', async () => {
     const { proxy } = createProxy();
     await expect(
-      run(proxy, 'chat/completions', { model: 'openrouter-openai-gpt-4o', messages: [] }),
+      run(proxy, 'chat/completions', { model: 'or-openai-gpt-4o', messages: [] }),
     ).rejects.toThrow(/not allowed for this user|not eligible/);
   });
 
@@ -526,7 +526,7 @@ describe('ProviderProxyService', () => {
 
     const payload = JSON.parse(res.body.toString()) as { object: string; data: { id: string }[]; total_count: number };
     expect(payload.object).toBe('list');
-    expect(payload.data.map((model) => model.id)).toEqual(['opencode-qwen4-max']);
+    expect(payload.data.map((model) => model.id)).toEqual(['ocg-qwen4-max']);
     expect(payload.total_count).toBe(1);
   });
 

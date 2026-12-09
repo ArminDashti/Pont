@@ -11,7 +11,7 @@ Unified LLM gateway and WebUI. Pont is a **bridge** to **[OpenCode Go](https://o
 
 - **Pass-through first.** Same-protocol calls are forwarded byte-for-byte (only `model` is rewritten) and upstream status, headers (`x-opencode-log-id`, `X-Generation-Id`, `Retry-After`, …), bodies, and SSE keep-alive comments reach the client unchanged.
 - **Bridge only when needed.** OpenRouter natively serves all three text protocols, so it is never translated. An OpenCode Go model serves exactly one API; when a client speaks a different protocol, Pont translates Chat ↔ Messages ↔ Responses in both directions, including streaming, tools, images, reasoning, stop reasons, and usage/cache counters.
-- **Two model-id styles.** Pont ids (`openrouter-anthropic-claude-sonnet-4.5`, `opencode-kimi-k3`) and the upstreams' native ids (`anthropic/claude-sonnet-4.5`, `kimi-k3`, or `author/slug:variant`). Native ids are matched against the cached catalogs, so ids returned by `/models` always map back exactly.
+- **Two model-id styles.** Pont ids (`or-anthropic-claude-sonnet-4.5`, `ocg-kimi-k3`) and the upstreams' native ids (`anthropic/claude-sonnet-4.5`, `kimi-k3`, or `author/slug:variant`). Native ids are matched against the cached catalogs, so ids returned by `/models` always map back exactly.
 - **Errors match the skin.** `/chat/completions`, `/embeddings`, and catalog routes use OpenRouter's `{"error":{"code","message","metadata":{"error_type"}}}`; `/responses` uses the Responses error shape; `/messages` uses Anthropic's `{"type":"error","error":{…},"request_id"}` envelope.
 - **Not bridged on purpose:** upstream account administration (`/credits`, `/key`, `/keys`, guardrails, BYOK, workspaces, SCIM, batches, files) is never exposed, because the gateway holds the admin's upstream credentials. Image/video/audio generation endpoints are not covered yet.
 
@@ -76,7 +76,7 @@ export ANTHROPIC_BASE_URL=https://pont.example.com   # nginx maps /v1/... ; use 
 export ANTHROPIC_API_KEY=<your pont gateway key>
 ```
 
-Use a Messages-native model (e.g. `claude-haiku-5-5`) or a Pont id (e.g. `opencode-claude-haiku-5-5`). Other models are translated to their declared upstream API automatically.
+Use a Messages-native model (e.g. `claude-haiku-5-5`) or a Pont id (e.g. `ocg-claude-haiku-5-5`). Other models are translated to their declared upstream API automatically.
 
 ### OpenCode (native OpenCode Go provider)
 
@@ -93,7 +93,7 @@ Use a Messages-native model (e.g. `claude-haiku-5-5`) or a Pont id (e.g. `openco
 }
 ```
 
-Native ids (`kimi-k3`, `grok-4.7`, …) and Pont ids (`opencode-kimi-k3`) both work.
+Native ids (`kimi-k3`, `grok-4.7`, …) and Pont ids (`ocg-kimi-k3`) both work.
 
 ### Codex / Responses API
 

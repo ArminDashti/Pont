@@ -23,24 +23,24 @@ function createService(): EligibleModelsService {
 describe('EligibleModelsService', () => {
   it('defaults to OpenCode Go models only', () => {
     const service = createService();
-    expect(service.isEnabled('opencode-deepseek-4-1-free')).toBe(true);
-    expect(service.isEnabled('openrouter-openai/gpt-4o-mini')).toBe(false);
+    expect(service.isEnabled('ocg-deepseek-4-1-free')).toBe(true);
+    expect(service.isEnabled('or-openai/gpt-4o-mini')).toBe(false);
   });
 
   it('honors an explicit allowlist after save', () => {
     const service = createService();
-    service.setEnabled(['openrouter-openai/gpt-4o-mini']);
+    service.setEnabled(['or-openai/gpt-4o-mini']);
     expect(service.hasExplicitAllowlist()).toBe(true);
-    expect(service.isEnabled('openrouter-openai/gpt-4o-mini')).toBe(true);
-    expect(service.isEnabled('opencode-deepseek-4-1-free')).toBe(false);
+    expect(service.isEnabled('or-openai/gpt-4o-mini')).toBe(true);
+    expect(service.isEnabled('ocg-deepseek-4-1-free')).toBe(false);
   });
 
   it('restricts users to an assigned subset of gateway-eligible models', () => {
     const service = createService();
-    service.setEnabled(['opencode-deepseek-4-1-free', 'opencode-other-model', 'openrouter-openai/gpt-4o-mini']);
-    service.setUserEnabled('alice', ['opencode-deepseek-4-1-free']);
-    expect(service.isEnabledForUser('alice', 'opencode-deepseek-4-1-free')).toBe(true);
-    expect(service.isEnabledForUser('alice', 'opencode-other-model')).toBe(false);
-    expect(service.isEnabledForUser('bob', 'opencode-other-model')).toBe(true);
+    service.setEnabled(['ocg-deepseek-4-1-free', 'ocg-other-model', 'or-openai/gpt-4o-mini']);
+    service.setUserEnabled('alice', ['ocg-deepseek-4-1-free']);
+    expect(service.isEnabledForUser('alice', 'ocg-deepseek-4-1-free')).toBe(true);
+    expect(service.isEnabledForUser('alice', 'ocg-other-model')).toBe(false);
+    expect(service.isEnabledForUser('bob', 'ocg-other-model')).toBe(true);
   });
 });

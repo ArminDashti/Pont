@@ -4,7 +4,7 @@ import { filterModels, parseModelListQuery } from './model-query.js';
 
 const models = [
   {
-    id: 'openrouter-anthropic-claude-sonnet-4.5',
+    id: 'or-anthropic-claude-sonnet-4.5',
     name: 'Claude Sonnet 4.5',
     created: 1700000001,
     context_length: 200000,
@@ -13,7 +13,7 @@ const models = [
     supported_parameters: ['tools', 'temperature', 'reasoning'],
   },
   {
-    id: 'openrouter-z-ai-glm-5.3',
+    id: 'or-z-ai-glm-5.3',
     name: 'GLM 5.3',
     created: 1700000002,
     context_length: 1000000,
@@ -22,7 +22,7 @@ const models = [
     supported_parameters: ['tools'],
   },
   {
-    id: 'opencode-text-embedding-3-small',
+    id: 'ocg-text-embedding-3-small',
     name: 'Text Embedding 3 Small',
     created: 1700000003,
     context_length: 8192,
@@ -31,7 +31,7 @@ const models = [
     supported_parameters: ['max_tokens'],
   },
   {
-    id: 'openrouter-some-image-model',
+    id: 'or-some-image-model',
     name: 'Image Model',
     created: 1700000004,
     context_length: 4096,
@@ -90,8 +90,8 @@ describe('filterModels', () => {
   it('returns text-output models by default, like OpenRouter', () => {
     const result = filterModels(models, parseModelListQuery({}));
     expect(result.models.map((model) => model.id)).toEqual([
-      'openrouter-anthropic-claude-sonnet-4.5',
-      'openrouter-z-ai-glm-5.3',
+      'or-anthropic-claude-sonnet-4.5',
+      'or-z-ai-glm-5.3',
     ]);
     expect(result.total).toBe(2);
   });
@@ -104,18 +104,18 @@ describe('filterModels', () => {
   it('filters by required input modalities and supported parameters', () => {
     expect(
       filterModels(models, parseModelListQuery({ input_modalities: 'image' })).models.map((m) => m.id),
-    ).toEqual(['openrouter-anthropic-claude-sonnet-4.5']);
+    ).toEqual(['or-anthropic-claude-sonnet-4.5']);
     expect(
       filterModels(models, parseModelListQuery({ supported_parameters: 'tools,reasoning' })).models.map((m) => m.id),
-    ).toEqual(['openrouter-anthropic-claude-sonnet-4.5']);
+    ).toEqual(['or-anthropic-claude-sonnet-4.5']);
   });
 
   it('filters by context window and prompt price per million tokens', () => {
     expect(filterModels(models, parseModelListQuery({ context: '500000' })).models.map((m) => m.id)).toEqual([
-      'openrouter-z-ai-glm-5.3',
+      'or-z-ai-glm-5.3',
     ]);
     expect(filterModels(models, parseModelListQuery({ max_price: '2' })).models.map((m) => m.id)).toEqual([
-      'openrouter-z-ai-glm-5.3',
+      'or-z-ai-glm-5.3',
     ]);
   });
 
@@ -130,25 +130,25 @@ describe('filterModels', () => {
         (m) => m.id,
       ),
     ).toEqual([
-      'opencode-text-embedding-3-small',
-      'openrouter-z-ai-glm-5.3',
-      'openrouter-anthropic-claude-sonnet-4.5',
-      'openrouter-some-image-model',
+      'ocg-text-embedding-3-small',
+      'or-z-ai-glm-5.3',
+      'or-anthropic-claude-sonnet-4.5',
+      'or-some-image-model',
     ]);
     expect(
       filterModels(models, parseModelListQuery({ sort: 'context-high-to-low' })).models.map((m) => m.id),
-    ).toEqual(['openrouter-z-ai-glm-5.3', 'openrouter-anthropic-claude-sonnet-4.5']);
+    ).toEqual(['or-z-ai-glm-5.3', 'or-anthropic-claude-sonnet-4.5']);
     expect(filterModels(models, parseModelListQuery({ sort: 'newest' })).models.map((m) => m.id)).toEqual([
-      'openrouter-z-ai-glm-5.3',
-      'openrouter-anthropic-claude-sonnet-4.5',
+      'or-z-ai-glm-5.3',
+      'or-anthropic-claude-sonnet-4.5',
     ]);
   });
 
   it('paginates while reporting the total match count', () => {
     const result = filterModels(models, parseModelListQuery({ output_modalities: 'all', limit: '2', offset: '1' }));
     expect(result.models.map((m) => m.id)).toEqual([
-      'openrouter-z-ai-glm-5.3',
-      'opencode-text-embedding-3-small',
+      'or-z-ai-glm-5.3',
+      'ocg-text-embedding-3-small',
     ]);
     expect(result.total).toBe(4);
   });

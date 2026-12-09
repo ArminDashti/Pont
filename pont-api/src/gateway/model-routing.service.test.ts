@@ -30,13 +30,13 @@ const providers = {
 const openRouterCatalog: CatalogModel[] = [
   {
     providerId: 'openrouter',
-    pontId: 'openrouter-z-ai-glm-5.3',
+    pontId: 'or-z-ai-glm-5.3',
     upstreamId: 'z-ai/glm-5.3',
     raw: {},
   },
   {
     providerId: 'openrouter',
-    pontId: 'openrouter-arcee-ai-trinity-large',
+    pontId: 'or-arcee-ai-trinity-large',
     upstreamId: 'arcee-ai/trinity-large',
     raw: {},
   },
@@ -45,7 +45,7 @@ const openRouterCatalog: CatalogModel[] = [
 const goCatalog: CatalogModel[] = [
   {
     providerId: 'opencode-go',
-    pontId: 'opencode-claude-haiku-5-5',
+    pontId: 'ocg-claude-haiku-5-5',
     upstreamId: 'claude-haiku-5-5',
     raw: {},
     openCodeGo: {
@@ -80,7 +80,7 @@ function createRouting(options?: { cold?: boolean }) {
 
 describe('ModelRoutingService', () => {
   it('routes Pont-prefixed OpenRouter ids through the hyphen/vendor heuristic', async () => {
-    const resolved = await createRouting().resolve('openrouter-anthropic-claude-sonnet-4.5');
+    const resolved = await createRouting().resolve('or-anthropic-claude-sonnet-4.5');
     expect(resolved).toMatchObject({
       upstreamModelId: 'anthropic/claude-sonnet-4.5',
       provider: { id: 'openrouter' },
@@ -88,38 +88,34 @@ describe('ModelRoutingService', () => {
   });
 
   it('uses the catalog for exact ids the heuristic cannot reverse', async () => {
-    const resolved = await createRouting().resolve('openrouter-arcee-ai-trinity-large');
+    const resolved = await createRouting().resolve('or-arcee-ai-trinity-large');
     expect(resolved.upstreamModelId).toBe('arcee-ai/trinity-large');
-    expect(resolved.catalogEntry?.pontId).toBe('openrouter-arcee-ai-trinity-large');
+    expect(resolved.catalogEntry?.pontId).toBe('or-arcee-ai-trinity-large');
   });
 
   it('still falls back to the heuristic when the catalog is cold', async () => {
-    const resolved = await createRouting({ cold: true }).resolve('openrouter-z-ai-glm-5.3');
+    const resolved = await createRouting({ cold: true }).resolve('or-z-ai-glm-5.3');
     expect(resolved.upstreamModelId).toBe('z/ai-glm-5.3');
   });
 
   it('routes Pont-prefixed OpenCode Go ids and attaches catalog metadata', async () => {
-    const resolved = await createRouting().resolve('opencode-claude-haiku-5-5');
+    const resolved = await createRouting().resolve('ocg-claude-haiku-5-5');
     expect(resolved).toMatchObject({
       provider: { id: 'opencode-go' },
       upstreamModelId: 'claude-haiku-5-5',
-      pontModelId: 'opencode-claude-haiku-5-5',
+      pontModelId: 'ocg-claude-haiku-5-5',
     });
     expect(resolved.openCodeGo?.recommended_api).toBe('messages');
   });
 
   it('keeps free-tier ids in the parsed form and maps them upstream', async () => {
-    const resolved = await createRouting().resolve('openrouter-deepseek-deepseek-chat-v4-free');
+    const resolved = await createRouting().resolve('or-deepseek-deepseek-chat-v4-free');
     expect(resolved.upstreamModelId).toBe('deepseek/deepseek-chat-v4:free');
-    expect(resolved.pontModelId).toBe('openrouter-deepseek-deepseek-chat-v4-free');
+    expect(resolved.pontModelId).toBe('or-deepseek-deepseek-chat-v4-free');
   });
 
-  it('supports the legacy opencodego prefix', async () => {
-    const resolved = await createRouting().resolve('opencodego-kimi-k3');
-    expect(resolved).toMatchObject({
-      provider: { id: 'opencode-go' },
-      upstreamModelId: 'kimi-k3',
-    });
+  it('rejects the retired opencodego prefix', async () => {
+    await expect(createRouting().resolve('opencodego-kimi-k3')).rejects.toThrow(/Unknown model/);
   });
 
   it('accepts native OpenRouter ids', async () => {
@@ -127,7 +123,7 @@ describe('ModelRoutingService', () => {
     expect(resolved).toMatchObject({
       provider: { id: 'openrouter' },
       upstreamModelId: 'z-ai/glm-5.3',
-      pontModelId: 'openrouter-z-ai-glm-5.3',
+      pontModelId: 'or-z-ai-glm-5.3',
     });
   });
 
@@ -136,7 +132,7 @@ describe('ModelRoutingService', () => {
     expect(resolved).toMatchObject({
       provider: { id: 'opencode-go' },
       upstreamModelId: 'claude-haiku-5-5',
-      pontModelId: 'opencode-claude-haiku-5-5',
+      pontModelId: 'ocg-claude-haiku-5-5',
     });
   });
 
@@ -154,11 +150,11 @@ describe('ModelRoutingService', () => {
     const resolved = await createRouting({ cold: true }).resolve('brand-new-go-model-free');
     expect(resolved.provider.id).toBe('opencode-go');
     expect(resolved.upstreamModelId).toBe('brand-new-go-model-free');
-    expect(resolved.pontModelId).toBe('opencode-brand-new-go-model-free');
+    expect(resolved.pontModelId).toBe('ocg-brand-new-go-model-free');
   });
 
   it('rejects a missing model with guidance for both id styles', async () => {
     await expect(createRouting().resolve(undefined)).rejects.toThrow(/"model" is required/);
-    await expect(createRouting().resolve('   ')).rejects.toThrow(/openrouter-anthropic/);
+    await expect(createRouting().resolve('   ')).rejects.toThrow(/or-anthropic/);
   });
 });

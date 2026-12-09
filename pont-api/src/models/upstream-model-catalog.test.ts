@@ -27,7 +27,7 @@ describe('catalogRowsFromModelsJson', () => {
     });
     const [row] = catalogRowsFromModelsJson(body, 'openrouter', FREE_SLUGS);
     expect(row).toMatchObject({
-      id: 'openrouter-anthropic-claude-3.5-sonnet',
+      id: 'or-anthropic-claude-3.5-sonnet',
       providerId: 'openrouter',
       owner: 'anthropic',
       model: 'Claude 3.5 Sonnet',
@@ -111,6 +111,6 @@ describe('catalogRowsFromModelsJson', () => {
     });
     const [row] = catalogRowsFromModelsJson(body, 'opencode-go', FREE_SLUGS);
     expect(row?.free).toBe(true);
-    expect(row?.id).toBe('opencode-deepseek-deepseek-4-1-free');
+    expect(row?.id).toBe('ocg-deepseek-deepseek-4-1-free');
   });
 });
