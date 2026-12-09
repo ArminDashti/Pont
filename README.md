@@ -29,7 +29,7 @@ pnpm --filter @pont/webui run dev
 
 - API: http://127.0.0.1:9880 (`/api/v1/...` and, like OpenCode Go, `/v1/...`)
 - WebUI: http://127.0.0.1:9881
-- Default admin (empty DB): `admin` / `admin`. The gateway key is printed once in API logs on first boot. There is no login API; paste that key into clients and the WebUI.
+- Default admin (empty DB): `admin@pont.local` / `admin@pont.local` — sign in with this email at http://127.0.0.1:9881. The per-user gateway key is printed once in API logs on first boot; issue or rotate keys from **Users → Manage**.
 
 ## Environment
 
