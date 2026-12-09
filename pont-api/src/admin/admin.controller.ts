@@ -46,11 +46,11 @@ export class AdminController {
   async login(
     @Body() body: { username?: string; password?: string },
     @Res({ passthrough: true }) res: Response,
-  ): Promise<{ username: string }> {
+  ): Promise<{ username: string; email: string; fullName: string }> {
     const username = body?.username?.trim() ?? '';
     const password = body?.password ?? '';
     if (!username || !password) {
-      throw new BadRequestException('Username and password are required');
+      throw new BadRequestException('Email and password are required');
     }
     const user = await this.users.authenticateLogin(username, password);
     if (!user.admin) {
@@ -58,7 +58,25 @@ export class AdminController {
     }
     const token = this.sessions.create(user.username);
     res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/' });
-    return { username: user.username };
+    return {
+      username: user.username,
+      email: user.email,
+      fullName: `${user.firstName} ${user.lastName}`.trim(),
+    };
+  }
+
+  @Get('session')
+  session(@Req() req: Request): { username: string; email: string; fullName: string } {
+    const username = this.requireAdmin(req);
+    const user = this.users.find(username);
+    if (!user) {
+      throw new UnauthorizedException('Sign in required');
+    }
+    return {
+      username: user.username,
+      email: user.email,
+      fullName: `${user.firstName} ${user.lastName}`.trim(),
+    };
   }
 
   @Post('logout')
@@ -220,6 +238,7 @@ export class AdminController {
       promptTokens: number;
       completionTokens: number;
       enabled: boolean;
+      admin: boolean;
     }>;
   } {
     this.requireAdmin(req);
@@ -235,8 +254,22 @@ export class AdminController {
           promptTokens: stats?.promptTokens ?? 0,
           completionTokens: stats?.completionTokens ?? 0,
           enabled: user.enabled,
+          admin: user.admin,
         };
       }),
+    };
+  }
+
+  @Post('users')
+  async createUser(
+    @Req() req: Request,
+    @Body() body: Record<string, unknown>,
+  ): Promise<{ user: { username: string; email: string }; gatewayApiKey: string }> {
+    this.requireAdmin(req);
+    const created = await this.users.create(body);
+    return {
+      user: { username: created.user.username, email: created.user.email },
+      gatewayApiKey: created.gatewayApiKey,
     };
   }
 
@@ -245,11 +278,15 @@ export class AdminController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
     @Param('username') username: string,
-    @Body() body: { enabled?: boolean; username?: string; fullName?: string },
-  ): { username: string; enabled: boolean; fullName: string } {
+    @Body() body: { enabled?: boolean; username?: string; fullName?: string; email?: string },
+  ): { username: string; enabled: boolean; fullName: string; email: string } {
     const actor = this.requireAdmin(req);
-    if (body?.username !== undefined || body?.fullName !== undefined) {
-      const user = this.users.updateProfile(username, { username: body.username, fullName: body.fullName });
+    if (body?.username !== undefined || body?.fullName !== undefined || body?.email !== undefined) {
+      const user = this.users.updateProfile(username, {
+        username: body.username,
+        fullName: body.fullName,
+        email: body.email,
+      });
       if (actor === username && user.username !== username) {
         const token = this.sessions.create(user.username);
         res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/' });
@@ -258,6 +295,7 @@ export class AdminController {
         username: user.username,
         enabled: user.enabled,
         fullName: `${user.firstName} ${user.lastName}`.trim(),
+        email: user.email,
       };
     }
     if (typeof body?.enabled !== 'boolean') {
@@ -268,6 +306,7 @@ export class AdminController {
       username: user.username,
       enabled: user.enabled,
       fullName: `${user.firstName} ${user.lastName}`.trim(),
+      email: user.email,
     };
   }
 
@@ -309,12 +348,18 @@ export class AdminController {
   }
 
   @Get('users/:username/models')
-  userModelsList(@Req() req: Request, @Param('username') username: string): { modelIds: string[] } {
+  userModelsList(
+    @Req() req: Request,
+    @Param('username') username: string,
+  ): { modelIds: string[]; customized: boolean } {
     this.requireAdmin(req);
     if (!this.users.find(username)) {
       throw new BadRequestException(`Unknown user "${username}"`);
     }
-    return { modelIds: this.userModels.listModelIds(username) };
+    return {
+      modelIds: this.userModels.listModelIds(username),
+      customized: this.userModels.hasAssignment(username),
+    };
   }
 
   @Put('users/:username/models')

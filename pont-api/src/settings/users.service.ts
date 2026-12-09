@@ -95,17 +95,23 @@ export class UsersService {
     this.users.delete(username);
   }
 
-  async authenticateLogin(username: string, password: string): Promise<UserRecord> {
-    const user = this.users.findByUsername(username);
-    const storedHash = this.users.findPasswordHash(username);
+  async authenticateLogin(identifier: string, password: string): Promise<UserRecord> {
+    const login = identifier.trim();
+    const user =
+      this.users.findByUsername(login) ??
+      this.users.list().find((candidate) => candidate.email.toLowerCase() === login.toLowerCase());
+    const storedHash = user ? this.users.findPasswordHash(user.username) : undefined;
     const passwordOk = await verifyPassword(password, storedHash ?? (await unknownUserHash));
     if (!user || !storedHash || !passwordOk || !user.enabled) {
-      throw new UnauthorizedException('Invalid username or password');
+      throw new UnauthorizedException('Invalid email or password');
     }
     return user;
   }
 
-  updateProfile(username: string, body: { username?: string; fullName?: string }): UserRecord {
+  updateProfile(
+    username: string,
+    body: { username?: string; fullName?: string; email?: string },
+  ): UserRecord {
     const existing = this.users.findByUsername(username);
     if (!existing) {
       throw new NotFoundException(`Unknown user "${username}"`);
@@ -126,8 +132,18 @@ export class UsersService {
       firstName = space === -1 ? trimmed : trimmed.slice(0, space);
       lastName = space === -1 ? '' : trimmed.slice(space + 1).trim();
     }
+    let email = existing.email;
+    if (body.email !== undefined) {
+      if (typeof body.email !== 'string' || body.email.length > MAX_TEXT_LENGTH) {
+        throw new BadRequestException(`"email" must be a string up to ${MAX_TEXT_LENGTH} characters`);
+      }
+      email = body.email.trim();
+      if (email && !EMAIL_PATTERN.test(email)) {
+        throw new BadRequestException('"email" must be a valid email address');
+      }
+    }
     if (nextUsername === existing.username) {
-      return this.users.update({ ...existing, firstName, lastName });
+      return this.users.update({ ...existing, email, firstName, lastName });
     }
     const secret = this.settings.get(this.gatewayKeyStorageKey(existing.username));
     this.users.rename(existing.username, nextUsername, firstName, lastName);
@@ -139,7 +155,7 @@ export class UsersService {
     if (!renamed) {
       throw new NotFoundException(`Unknown user "${nextUsername}"`);
     }
-    return renamed;
+    return email === renamed.email ? renamed : this.users.update({ ...renamed, email });
   }
 
   setEnabled(username: string, enabled: boolean): UserRecord {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { hashPassword, verifyPassword } from '../settings/password.js';
 import { GatewayDatabase } from './gateway-database.js';
 import { BootstrapService } from './bootstrap.service.js';
 import { SettingsRepository } from './settings.repository.js';
@@ -28,14 +29,35 @@ describe('BootstrapService', () => {
     expect(users.count()).toBe(1);
     expect(users.findByUsername('admin')).toMatchObject({
       username: 'admin',
-      email: 'admin@local.local',
-      firstName: 'admin',
-      lastName: 'admin',
+      email: 'admin@pont.local',
+      firstName: 'Pont',
+      lastName: 'Admin',
       enabled: true,
       admin: true,
     });
     expect(settings.get('user.admin.gatewayApiKey')?.startsWith('pont_sk_')).toBe(true);
     expect(logSpy).toHaveBeenCalledWith(expect.stringMatching(/Seeded admin user "admin"/));
+    expect(await verifyPassword('admin@pont.local', users.findPasswordHash('admin')!)).toBe(true);
+  });
+
+  it('migrates the legacy seeded admin to the current credentials', async () => {
+    const legacy = {
+      username: 'admin',
+      email: 'admin@local.local',
+      firstName: 'admin',
+      lastName: 'admin',
+      enabled: true,
+      admin: true,
+      gatewayApiKeyPrefix: '',
+      timezone: 'UTC',
+    };
+    users.insert(legacy, await hashPassword('admin'), 'hash', '');
+
+    const service = new BootstrapService(users, settings);
+    await service.onModuleInit();
+
+    expect(users.findByUsername('admin')).toMatchObject({ email: 'admin@pont.local' });
+    expect(await verifyPassword('admin@pont.local', users.findPasswordHash('admin')!)).toBe(true);
   });
 
   it('does not seed when users already exist', async () => {

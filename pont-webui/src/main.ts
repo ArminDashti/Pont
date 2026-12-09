@@ -20,28 +20,82 @@ interface RouteDef {
   body?: string;
 }
 
-const CHAT_BODY = `{
-  "model": "opencode-<model-slug>",
-  "messages": [{ "role": "user", "content": "Say hi in five words." }]
-}`;
+interface Session {
+  username: string;
+  email: string;
+  fullName: string;
+}
+
+interface OverviewData {
+  users: number;
+  requests: number;
+  providersWithKeys: number;
+}
+
+interface ModelRow {
+  provider: string;
+  model: string;
+  inputToken: string | null;
+  inputCacheToken: string | null;
+  outputToken: string | null;
+  outputCacheToken: string | null;
+  free: boolean;
+}
+
+interface KeyStatus {
+  id: string;
+  label: string;
+  source: string;
+  maskedKey?: string;
+}
+
+interface UserRow {
+  username: string;
+  fullName: string;
+  email: string;
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  enabled: boolean;
+  admin: boolean;
+}
+
+interface LogRow {
+  method: string;
+  endpoint: string;
+  model: string;
+  username: string;
+  ip: string;
+  inputTokens: number;
+  inputCacheTokens: number;
+  outputTokens: number;
+  outputCacheTokens: number;
+  code: number;
+  createdAt: string;
+}
+
+const SAMPLE_MODEL = 'ocg-kimi-k3';
 
 const ROUTES: RouteDef[] = [
-  { id: 'health', method: 'GET', path: '/health', summary: 'Liveness probe.' },
+  { id: 'health', method: 'GET', path: '/health', summary: 'Liveness probe for the gateway process.' },
   { id: 'models', method: 'GET', path: '/api/v1/models', summary: 'Models from every provider that has a key.' },
   {
     id: 'chat',
     method: 'POST',
     path: '/api/v1/chat/completions',
-    summary: 'Chat. The model prefix picks the provider.',
-    body: CHAT_BODY,
+    summary: 'OpenAI Chat Completions. The model prefix picks the provider.',
+    body: `{
+  "model": "${SAMPLE_MODEL}",
+  "messages": [{ "role": "user", "content": "Say hi in five words." }]
+}`,
   },
   {
     id: 'responses',
     method: 'POST',
     path: '/api/v1/responses',
-    summary: 'OpenAI Responses API. The model prefix picks the provider.',
+    summary: 'OpenAI Responses API, bridged when the model needs it.',
     body: `{
-  "model": "opencode-<model-slug>",
+  "model": "${SAMPLE_MODEL}",
   "input": "Say hi in five words."
 }`,
   },
@@ -49,18 +103,82 @@ const ROUTES: RouteDef[] = [
     id: 'messages',
     method: 'POST',
     path: '/api/v1/messages',
-    summary: 'Anthropic Messages API. The model prefix picks the provider.',
-    body: CHAT_BODY,
+    summary: 'Anthropic Messages API with matching stop reasons and usage.',
+    body: `{
+  "model": "${SAMPLE_MODEL}",
+  "max_tokens": 64,
+  "messages": [{ "role": "user", "content": "Say hi in five words." }]
+}`,
+  },
+  {
+    id: 'embeddings',
+    method: 'POST',
+    path: '/api/v1/embeddings',
+    summary: 'OpenAI Embeddings, passed through to the routed provider.',
+    body: `{
+  "model": "or-openai-text-embedding-3-small",
+  "input": "Pont is a gateway."
+}`,
   },
 ];
 
-const NAV: Array<{ path: Page; label: string }> = [
-  { path: '/overview', label: 'Overview' },
-  { path: '/endpoints', label: 'Endpoints' },
-  { path: '/providers', label: 'Providers' },
-  { path: '/users', label: 'Users' },
-  { path: '/logs', label: 'Logs' },
+const NAV: Array<{ path: Page; label: string; title: string; subtitle: string; icon: string }> = [
+  { path: '/overview', label: 'Overview', title: 'Overview', subtitle: 'Gateway health, traffic and access at a glance.', icon: 'overview' },
+  { path: '/endpoints', label: 'Endpoints', title: 'Endpoints', subtitle: 'Inspect the public API surface and send live test calls.', icon: 'endpoints' },
+  { path: '/providers', label: 'Providers', title: 'Providers', subtitle: 'Upstream credentials and the models they unlock.', icon: 'providers' },
+  { path: '/users', label: 'Users', title: 'Users', subtitle: 'Gateway accounts, keys and per-model access.', icon: 'users' },
+  { path: '/logs', label: 'Logs', title: 'Request log', subtitle: 'Every call through the gateway, with tokens and status.', icon: 'logs' },
 ];
+
+const ICON_PATHS: Record<string, string> = {
+  overview: '<rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
+  endpoints: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
+  providers: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  logs: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 3-9.5 9.5"/><path d="m15.5 8.5 3 3"/>',
+  copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+  chevron: '<path d="m9 18 6-6-6-6"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  trash: '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="m19 6-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>',
+  mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="m3 3 18 18"/><path d="M10.6 6.1A10.9 10.9 0 0 1 12 6c6.5 0 10 6 10 6a18 18 0 0 1-3 3.6"/><path d="M6.4 6.6A18 18 0 0 0 2 12s3.5 6 10 6a10.7 10.7 0 0 0 5-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  check: '<path d="m20 6-11 11-5-5"/>',
+  arrow: '<path d="M7 17 17 7"/><path d="M8 7h9v9"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/>',
+  alert: '<path d="M10.3 3.9 1.9 18a2 2 0 0 0 1.7 3h16.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>',
+  lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  code: '<path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/>',
+  gauge: '<path d="M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/><path d="m13.4 10.6 4.3-4.3"/><path d="M20.8 18a9 9 0 1 0-17.6 0"/>',
+};
+
+function icon(name: string, size = 18): string {
+  return `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON_PATHS[name] ?? ''}</svg>`;
+}
+
+/** Compact bridge mark derived from the Pont logo. */
+function brandMark(size = 24): string {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id="pont-mark" x1="6" y1="30" x2="34" y2="10" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#7f9bff"/><stop offset="1" stop-color="#b98cff"/>
+      </linearGradient>
+    </defs>
+    <path d="M4.5 30.5C4.5 20.8 11.4 13 20 13s15.5 7.8 15.5 17.5" stroke="url(#pont-mark)" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M2.5 30.5h35" stroke="url(#pont-mark)" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>
+    <path d="M12 30.5c0-5.4 3.6-9.5 8-9.5s8 4.1 8 9.5" stroke="url(#pont-mark)" stroke-width="1.5" stroke-linecap="round" opacity=".55"/>
+    <circle cx="20" cy="17.2" r="1.7" fill="#c7d3ff"/>
+    <circle cx="10.6" cy="24.4" r="1.3" fill="#c7d3ff" opacity=".8"/>
+    <circle cx="29.4" cy="24.4" r="1.3" fill="#c7d3ff" opacity=".8"/>
+  </svg>`;
+}
 
 function el(html: string): HTMLElement {
   const template = document.createElement('template');
@@ -99,16 +217,6 @@ function saveKey(value: string): void {
   }
 }
 
-function keyField(id: string): string {
-  return `<label for="${id}">Gateway key</label><input id="${id}" class="mono" placeholder="pont_sk_..." value="${esc(storedKey())}" autocomplete="off" />`;
-}
-
-function bindKey(root: ParentNode, id: string): HTMLInputElement {
-  const input = root.querySelector(`#${id}`) as HTMLInputElement;
-  input.addEventListener('change', () => saveKey(input.value));
-  return input;
-}
-
 async function adminFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('Content-Type')) {
@@ -117,191 +225,552 @@ async function adminFetch(path: string, init: RequestInit = {}): Promise<Respons
   return fetch(`/api/admin${path}`, { ...init, headers, credentials: 'include' });
 }
 
+function apiMessage(body: unknown, fallback: string): string {
+  if (body && typeof body === 'object') {
+    const record = body as Record<string, unknown>;
+    const nested = record.error;
+    if (nested && typeof nested === 'object' && typeof (nested as Record<string, unknown>).message === 'string') {
+      return (nested as Record<string, unknown>).message as string;
+    }
+    const message = record.message;
+    if (typeof message === 'string') return message;
+    if (Array.isArray(message) && typeof message[0] === 'string') return message[0];
+  }
+  return fallback;
+}
+
+async function readJson<T>(response: Response): Promise<T | undefined> {
+  try {
+    return (await response.json()) as T;
+  } catch {
+    return undefined;
+  }
+}
+
+function toast(message: string, tone: 'success' | 'error' = 'success'): void {
+  let stack = document.querySelector<HTMLElement>('.toast-stack');
+  if (!stack) {
+    stack = el('<div class="toast-stack" role="status" aria-live="polite"></div>');
+    document.body.append(stack);
+  }
+  const item = el(
+    `<div class="toast ${tone}">${icon(tone === 'success' ? 'check' : 'alert', 16)}<span>${esc(message)}</span></div>`,
+  );
+  stack.append(item);
+  window.setTimeout(() => {
+    item.classList.add('leaving');
+    window.setTimeout(() => item.remove(), 220);
+  }, 3200);
+}
+
+function fmtNum(value: number): string {
+  return new Intl.NumberFormat('en-US').format(value);
+}
+
 function tokens(count: number, cache: number): string {
-  const main = `${(count / 1000).toFixed(1)}k`;
-  return `${main} (${(cache / 1000).toFixed(1)}k)`;
+  const main = count >= 1000 ? `${(count / 1000).toFixed(1)}k` : fmtNum(count);
+  return cache > 0 ? `${main} · ${cache >= 1000 ? `${(cache / 1000).toFixed(1)}k` : fmtNum(cache)} cache` : main;
 }
 
 function priceCell(perToken: string | null, cache: string | null): string {
-  if (!perToken) {
-    return '—';
-  }
-  const main = Number(perToken) * 1000;
-  const cachePart = cache ? Number(cache) * 1000 : 0;
-  return `$${main.toFixed(4)} ($${cachePart.toFixed(4)})`;
+  if (!perToken) return '—';
+  const main = Number(perToken) * 1_000_000;
+  const cachePart = cache ? Number(cache) * 1_000_000 : 0;
+  return Number(cachePart.toFixed(2)) > 0
+    ? `$${main.toFixed(2)} · cache $${cachePart.toFixed(2)}`
+    : `$${main.toFixed(2)}`;
 }
 
 function stamp(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
+  if (Number.isNaN(date.getTime())) return iso;
   const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}:${pad(date.getUTCSeconds())}`;
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())} ${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
 }
 
-async function render(): Promise<void> {
-  const path = route();
-  app.innerHTML = '';
-  const shell = el(`
-    <div class="shell">
-      <aside class="sidebar">
-        <div class="sidebar-top">
-          <a class="sidebar-brand" href="#/overview" title="Pont">
-            <img class="sidebar-brand-mark" src="${import.meta.env.BASE_URL}brand/dark-icon.png" alt="" width="28" height="28" decoding="async" />
-            <span class="sidebar-brand-name">Pont</span>
-          </a>
-        </div>
-        <nav class="nav" aria-label="Main">
-          ${NAV.map(
-            (item) =>
-              `<a class="nav-link${path === item.path ? ' active' : ''}" href="#${item.path}"><span class="nav-link-label">${item.label}</span></a>`,
-          ).join('')}
-        </nav>
-      </aside>
-      <main class="main" id="main"></main>
+function relative(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const diff = Date.now() - date.getTime();
+  const min = Math.round(diff / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min}m ago`;
+  const hours = Math.round(min / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  return stamp(iso);
+}
+
+function initials(name: string, fallback: string): string {
+  const source = (name || fallback || '?').trim();
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[1][0]).toUpperCase();
+  return source.slice(0, 2).toUpperCase();
+}
+
+function providerClass(label: string): string {
+  const key = label.toLowerCase();
+  if (key.includes('openrouter')) return 'is-openrouter';
+  if (key.includes('zen')) return 'is-zen';
+  if (key.includes('go')) return 'is-go';
+  return 'is-default';
+}
+
+function statusClass(code: number): string {
+  if (code >= 200 && code < 300) return 'good';
+  if (code >= 400 && code < 500) return 'warn';
+  return 'bad';
+}
+
+function emptyState(title: string, body: string, iconName = 'gauge'): string {
+  return `<div class="empty">${icon(iconName, 26)}<strong>${esc(title)}</strong><p>${esc(body)}</p></div>`;
+}
+
+interface ModalHandle {
+  root: HTMLElement;
+  body: HTMLElement;
+  close: () => void;
+}
+
+function openModal(options: { title: string; subtitle?: string; wide?: boolean }): ModalHandle {
+  const overlay = el(`
+    <div class="modal-overlay">
+      <div class="modal${options.wide ? ' modal-wide' : ''}" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <header class="modal-head">
+          <div>
+            <h2 id="modal-title">${esc(options.title)}</h2>
+            ${options.subtitle ? `<p>${esc(options.subtitle)}</p>` : ''}
+          </div>
+          <button type="button" class="icon-btn" data-close aria-label="Close">${icon('x')}</button>
+        </header>
+        <div class="modal-body"></div>
+      </div>
     </div>
   `);
-  app.append(shell);
-  const main = shell.querySelector('#main')!;
-  if (path === '/endpoints') {
-    main.append(renderEndpoints());
-    return;
-  }
-  const probe = await adminFetch('/overview');
-  if (probe.status === 401 || probe.status === 403) {
-    main.append(renderLogin());
-    return;
-  }
-  if (path === '/overview') {
-    main.append(renderOverview(await probe.json()));
-  } else if (path === '/providers') {
-    main.append(await renderProviders());
-  } else if (path === '/users') {
-    main.append(await renderUsers());
-  } else {
-    main.append(await renderLogs(queryParam('username')));
+  document.body.append(overlay);
+  document.body.classList.add('modal-open');
+  const close = () => {
+    overlay.remove();
+    document.body.classList.remove('modal-open');
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') close();
+  };
+  document.addEventListener('keydown', onKey);
+  overlay.addEventListener('click', (event) => {
+    if (event.target === overlay) close();
+  });
+  overlay.querySelector('[data-close]')?.addEventListener('click', close);
+  const body = overlay.querySelector<HTMLElement>('.modal-body')!;
+  return { root: overlay, body, close };
+}
+
+let session: Session | null = null;
+let renderSeq = 0;
+
+async function loadSession(): Promise<Session | null> {
+  try {
+    const response = await adminFetch('/session');
+    if (!response.ok) return null;
+    return (await readJson<Session>(response)) ?? null;
+  } catch {
+    return null;
   }
 }
 
-function renderLogin(): HTMLElement {
+function renderLogin(errorText = ''): HTMLElement {
   const wrap = el(`
-    <div class="page">
-      <form class="panel login-card" id="login-form">
-        <h1>Sign in</h1>
-        <label for="login-user">Username</label>
-        <input id="login-user" autocomplete="username" value="admin" />
+    <div class="auth">
+      <div class="auth-aurora" aria-hidden="true"></div>
+      <form class="auth-card" id="login-form" novalidate>
+        <div class="auth-brand">
+          <span class="brand-tile">${brandMark(26)}</span>
+          <div class="auth-brand-text">
+            <strong>Pont</strong>
+            <span>Gateway console</span>
+          </div>
+        </div>
+        <div class="auth-intro">
+          <span class="eyebrow">Admin access</span>
+          <h1>Welcome back</h1>
+          <p>Sign in to manage credentials, accounts and gateway traffic.</p>
+        </div>
+        <label for="login-user">Email</label>
+        <div class="input-wrap">
+          ${icon('mail', 16)}
+          <input id="login-user" type="email" autocomplete="username" placeholder="you@company.com" value="admin@pont.local" />
+        </div>
         <label for="login-pass">Password</label>
-        <input id="login-pass" type="password" autocomplete="current-password" value="admin" />
-        <button type="submit">Sign in</button>
-        <p class="alert" id="login-error" hidden></p>
+        <div class="input-wrap">
+          ${icon('lock', 16)}
+          <input id="login-pass" type="password" autocomplete="current-password" placeholder="Enter your password" />
+          <button type="button" class="input-action" id="toggle-pass" aria-label="Show password">${icon('eye', 16)}</button>
+        </div>
+        <p class="auth-error" id="login-error" ${errorText ? '' : 'hidden'}>${esc(errorText)}</p>
+        <button type="submit" class="btn btn-primary btn-block" id="login-submit">Sign in ${icon('arrow', 16)}</button>
+        <p class="auth-foot">
+          <span class="dot-live"></span> Unified bridge to OpenCode Go and OpenRouter
+        </p>
       </form>
     </div>
   `);
-  wrap.querySelector('#login-form')!.addEventListener('submit', (event) => {
+  const password = wrap.querySelector<HTMLInputElement>('#login-pass')!;
+  wrap.querySelector('#toggle-pass')!.addEventListener('click', (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    const showing = password.type === 'text';
+    password.type = showing ? 'password' : 'text';
+    button.innerHTML = icon(showing ? 'eye' : 'eyeOff', 16);
+    button.setAttribute('aria-label', showing ? 'Show password' : 'Hide password');
+    password.focus();
+  });
+  const form = wrap.querySelector<HTMLFormElement>('#login-form')!;
+  form.addEventListener('submit', (event) => {
     event.preventDefault();
     void (async () => {
-      const username = (wrap.querySelector('#login-user') as HTMLInputElement).value.trim();
-      const password = (wrap.querySelector('#login-pass') as HTMLInputElement).value;
-      const response = await adminFetch('/login', {
-        method: 'POST',
-        body: JSON.stringify({ username, password }),
-      });
-      if (!response.ok) {
-        const error = wrap.querySelector('#login-error') as HTMLElement;
+      const email = wrap.querySelector<HTMLInputElement>('#login-user')!.value.trim();
+      const pass = password.value;
+      const error = wrap.querySelector<HTMLElement>('#login-error')!;
+      const submit = wrap.querySelector<HTMLButtonElement>('#login-submit')!;
+      if (!email || !pass) {
         error.hidden = false;
-        error.textContent = 'Sign in failed';
+        error.textContent = 'Enter your email and password.';
         return;
       }
-      await render();
+      submit.disabled = true;
+      submit.innerHTML = 'Signing in…';
+      error.hidden = true;
+      try {
+        const response = await adminFetch('/login', {
+          method: 'POST',
+          body: JSON.stringify({ username: email, password: pass }),
+        });
+        if (!response.ok) {
+          const body = await readJson<unknown>(response);
+          error.hidden = false;
+          error.textContent = apiMessage(body, 'Sign in failed. Check your credentials.');
+          submit.disabled = false;
+          submit.innerHTML = `Sign in ${icon('arrow', 16)}`;
+          return;
+        }
+        session = (await readJson<Session>(response)) ?? null;
+        if (!session) {
+          error.hidden = false;
+          error.textContent = 'Unexpected response from the gateway.';
+          submit.disabled = false;
+          submit.innerHTML = `Sign in ${icon('arrow', 16)}`;
+          return;
+        }
+        if (location.hash !== '#/overview') {
+          location.hash = '#/overview';
+        }
+        await render();
+      } catch {
+        error.hidden = false;
+        error.textContent = 'Cannot reach the gateway. Is the API running?';
+        submit.disabled = false;
+        submit.innerHTML = `Sign in ${icon('arrow', 16)}`;
+      }
     })();
   });
+  window.setTimeout(() => wrap.querySelector<HTMLInputElement>('#login-pass')?.focus(), 50);
   return wrap;
 }
 
-function renderOverview(data: { users: number; requests: number; providersWithKeys: number }): HTMLElement {
+function renderShell(page: (typeof NAV)[number]): { shell: HTMLElement; main: HTMLElement } {
+  const name = session?.fullName || session?.username || 'Admin';
+  const meta = session?.email || session?.username || '';
+  const shell = el(`
+    <div class="shell">
+      <aside class="sidebar">
+        <a class="brand" href="#/overview" aria-label="Pont overview">
+          <span class="brand-tile">${brandMark(24)}</span>
+          <span class="brand-text"><strong>Pont</strong><span>Gateway</span></span>
+        </a>
+        <nav class="nav" aria-label="Main navigation">
+          <span class="nav-label">Console</span>
+          ${NAV.map(
+            (item) => `
+            <a class="nav-link${page.path === item.path ? ' active' : ''}" href="#${item.path}" title="${esc(item.label)}" aria-label="${esc(item.label)}">
+              ${icon(item.icon, 17)}<span>${item.label}</span>
+            </a>`,
+          ).join('')}
+        </nav>
+        <div class="sidebar-foot">
+          <div class="account">
+            <span class="avatar">${esc(initials(name, 'A'))}</span>
+            <span class="account-text"><strong>${esc(name)}</strong><span>${esc(meta)}</span></span>
+          </div>
+          <button type="button" class="icon-btn" id="logout" aria-label="Sign out" title="Sign out">${icon('logout', 17)}</button>
+        </div>
+      </aside>
+      <div class="workspace">
+        <header class="topbar">
+          <div class="topbar-title">
+            <span class="crumb">Pont / ${esc(page.label)}</span>
+            <h1>${esc(page.title)}</h1>
+            <p>${esc(page.subtitle)}</p>
+          </div>
+          <div class="topbar-actions">
+            <span class="health" id="health"><span class="health-dot"></span> Checking</span>
+            <button type="button" class="icon-btn" id="refresh" aria-label="Refresh" title="Refresh">${icon('refresh', 17)}</button>
+          </div>
+        </header>
+        <main class="content" id="main"></main>
+      </div>
+    </div>
+  `);
+  shell.querySelector('#logout')?.addEventListener('click', () => {
+    void (async () => {
+      try {
+        await adminFetch('/logout', { method: 'POST' });
+      } catch {
+        /* ignore */
+      }
+      session = null;
+      toast('Signed out');
+      await render();
+    })();
+  });
+  shell.querySelector('#refresh')?.addEventListener('click', () => void render());
+  const health = shell.querySelector<HTMLElement>('#health')!;
+  void (async () => {
+    try {
+      const response = await fetch('/health');
+      health.classList.add(response.ok ? 'is-up' : 'is-down');
+      health.innerHTML = `<span class="health-dot"></span> ${response.ok ? 'Operational' : 'Degraded'}`;
+    } catch {
+      health.classList.add('is-down');
+      health.innerHTML = '<span class="health-dot"></span> Unreachable';
+    }
+  })();
+  return { shell, main: shell.querySelector<HTMLElement>('#main')! };
+}
+
+async function render(): Promise<void> {
+  const seq = ++renderSeq;
+  const path = route();
+  if (!session) {
+    session = await loadSession();
+  }
+  if (seq !== renderSeq) return;
+  app.innerHTML = '';
+  if (!session) {
+    app.append(renderLogin());
+    return;
+  }
+  const page = NAV.find((item) => item.path === path) ?? NAV[0];
+  const { shell, main } = renderShell(page);
+  app.append(shell);
+  const loading = el(`<div class="loading-page"><span class="spinner"></span><p>Loading ${esc(page.label.toLowerCase())}…</p></div>`);
+  main.append(loading);
+  try {
+    let content: HTMLElement;
+    if (path === '/overview') content = await renderOverview();
+    else if (path === '/endpoints') content = await renderEndpoints();
+    else if (path === '/providers') content = await renderProviders();
+    else if (path === '/users') content = await renderUsers();
+    else content = await renderLogs(queryParam('username'));
+    if (seq !== renderSeq) return;
+    loading.replaceWith(content);
+  } catch (error) {
+    if (seq !== renderSeq) return;
+    loading.replaceWith(
+      el(
+        `<div class="panel error-panel">${icon('alert', 22)}<div><strong>Could not load this page</strong><p>${esc(error instanceof Error ? error.message : 'Unknown error')}</p></div><button class="btn btn-secondary" id="retry">Retry</button></div>`,
+      ),
+    );
+    main.querySelector('#retry')?.addEventListener('click', () => void render());
+  }
+}
+
+/* ------------------------------------------------------------------ overview */
+
+async function renderOverview(): Promise<HTMLElement> {
+  const [overview, keys, logs, models] = await Promise.all([
+    adminFetch('/overview').then((r) => readJson<OverviewData>(r)),
+    adminFetch('/provider-keys').then((r) => readJson<KeyStatus[]>(r)),
+    adminFetch('/logs?limit=8').then((r) => readJson<{ total: number; items: LogRow[] }>(r)),
+    adminFetch('/models').then((r) => readJson<{ rows: ModelRow[] }>(r)),
+  ]);
+  const data = overview ?? { users: 0, requests: 0, providersWithKeys: 0 };
+  const keyRows = keys ?? [];
+  const connected = keyRows.filter((key) => key.source !== 'none').length;
+  const rows = logs?.items ?? [];
+  const modelCount = models?.rows.length ?? 0;
+
+  const stats = [
+    { label: 'Requests', value: fmtNum(data.requests), hint: 'all time', icon: 'logs' },
+    { label: 'Users', value: fmtNum(data.users), hint: 'with gateway access', icon: 'users' },
+    { label: 'Providers', value: `${connected}<span class="stat-of">/${keyRows.length}</span>`, hint: 'connected upstreams', icon: 'providers' },
+    { label: 'Models', value: fmtNum(modelCount), hint: 'available to route', icon: 'bolt' },
+  ];
+
   return el(`
     <div class="page">
-      <header class="page-head"><h1>Overview</h1></header>
-      <div class="grid-2">
-        <div class="panel"><h2>Users</h2><p>${esc(data.users)}</p></div>
-        <div class="panel"><h2>Requests</h2><p>${esc(data.requests)}</p></div>
-        <div class="panel"><h2>Providers with a key</h2><p>${esc(data.providersWithKeys)}</p></div>
+      <section class="stat-grid">
+        ${stats
+          .map(
+            (stat) => `
+          <article class="stat-card">
+            <span class="stat-icon">${icon(stat.icon, 18)}</span>
+            <span class="stat-label">${esc(stat.label)}</span>
+            <span class="stat-value">${stat.value}</span>
+            <span class="stat-hint">${esc(stat.hint)}</span>
+          </article>`,
+          )
+          .join('')}
+      </section>
+
+      <div class="overview-grid">
+        <section class="panel">
+          <div class="panel-head">
+            <div><h2>Recent activity</h2><p>Latest calls through the gateway</p></div>
+            <a class="text-link" href="#/logs">View all ${icon('chevron', 14)}</a>
+          </div>
+          ${
+            rows.length
+              ? `<div class="table-wrap"><table class="data-table activity-table">
+                  <thead><tr><th>Status</th><th>Endpoint</th><th>Model</th><th>User</th><th class="num">Tokens</th><th class="num">When</th></tr></thead>
+                  <tbody>
+                    ${rows
+                      .map(
+                        (row) => `<tr>
+                        <td><span class="pill ${statusClass(row.code)}">${esc(row.code)}</span></td>
+                        <td><span class="method ${row.method === 'GET' ? 'get' : 'post'}">${esc(row.method)}</span><span class="mono ellipsis">${esc(row.endpoint)}</span></td>
+                        <td class="mono ellipsis">${esc(row.model || '—')}</td>
+                        <td>${esc(row.username)}</td>
+                        <td class="num mono">${esc(tokens(row.inputTokens + row.outputTokens, row.inputCacheTokens + row.outputCacheTokens))}</td>
+                        <td class="num dim" title="${esc(stamp(row.createdAt))}">${esc(relative(row.createdAt))}</td>
+                      </tr>`,
+                      )
+                      .join('')}
+                  </tbody>
+                </table></div>`
+              : emptyState('No requests yet', 'Send a test call from the Endpoints page to see traffic here.', 'logs')
+          }
+        </section>
+
+        <div class="stack">
+          <section class="panel">
+            <div class="panel-head">
+              <div><h2>Providers</h2><p>Credential status</p></div>
+              <a class="text-link" href="#/providers">Manage ${icon('chevron', 14)}</a>
+            </div>
+            <ul class="provider-list">
+              ${keyRows
+                .map(
+                  (key) => `<li>
+                    <span class="status-dot ${key.source !== 'none' ? 'on' : 'off'}"></span>
+                    <span class="provider-name">${esc(key.label)}</span>
+                    <span class="dim mono">${esc(key.maskedKey ?? (key.source === 'none' ? 'not set' : 'env'))}</span>
+                  </li>`,
+                )
+                .join('')}
+            </ul>
+          </section>
+
+          <section class="panel quick-panel">
+            <div class="panel-head"><div><h2>Quick actions</h2><p>Common admin tasks</p></div></div>
+            <a class="quick-link" href="#/endpoints">${icon('bolt', 16)}<span>Send a test request</span>${icon('chevron', 14)}</a>
+            <a class="quick-link" href="#/users">${icon('users', 16)}<span>Manage user access</span>${icon('chevron', 14)}</a>
+            <a class="quick-link" href="#/providers">${icon('key', 16)}<span>Update provider keys</span>${icon('chevron', 14)}</a>
+          </section>
+        </div>
       </div>
     </div>
   `);
 }
 
-function renderEndpoints(): HTMLElement {
+/* ----------------------------------------------------------------- endpoints */
+
+async function renderEndpoints(): Promise<HTMLElement> {
+  const catalog = await adminFetch('/models')
+    .then((r) => readJson<{ rows: ModelRow[] }>(r))
+    .catch(() => undefined);
+  const sample = catalog?.rows[0]?.model ?? SAMPLE_MODEL;
+
   const wrap = el(`
     <div class="page">
-      <header class="page-head"><h1>Endpoints</h1></header>
-      <div class="panel"><div id="route-list"></div></div>
-      <div class="panel" id="tester" hidden></div>
+      <div class="endpoint-layout">
+        <section class="endpoint-list">
+          ${ROUTES.map(
+            (item) => `
+            <button type="button" class="endpoint-card${item === ROUTES[0] ? ' selected' : ''}" data-id="${esc(item.id)}">
+              <div class="endpoint-card-top">
+                <span class="method ${item.method === 'GET' ? 'get' : 'post'}">${esc(item.method)}</span>
+                <span class="mono endpoint-path">${esc(item.path)}</span>
+                ${icon('chevron', 15)}
+              </div>
+              <p>${esc(item.summary)}</p>
+            </button>`,
+          ).join('')}
+        </section>
+        <section class="panel tester" id="tester"></section>
+      </div>
     </div>
   `);
-  const list = wrap.querySelector('#route-list')!;
-  const tester = wrap.querySelector('#tester') as HTMLElement;
+
   let selected = ROUTES[0];
+  const tester = wrap.querySelector<HTMLElement>('#tester')!;
 
-  list.append(el(`
-    <table>
-      <thead><tr><th>Method</th><th>Endpoint</th><th>Test</th></tr></thead>
-      <tbody>
-        ${ROUTES.map(
-          (item) => `
-          <tr>
-            <td><span class="badge">${esc(item.method)}</span></td>
-            <td class="mono">${esc(ORIGIN + item.path)}</td>
-            <td><button type="button" class="secondary small" data-id="${esc(item.id)}">Test</button></td>
-          </tr>`,
-        ).join('')}
-      </tbody>
-    </table>
-  `));
-
-  function draw(): void {
-    tester.hidden = false;
+  const draw = () => {
     const needsKey = selected.path !== '/health';
     const hasBody = selected.method !== 'GET';
+    const body = selected.body ? selected.body.replaceAll(SAMPLE_MODEL, sample) : '';
     tester.innerHTML = `
-      <h2>Test</h2>
-      <p class="muted">${esc(selected.summary)}</p>
-      <div class="field-row">
-        <span class="badge">${esc(selected.method)}</span>
-        <input id="ep-url" class="mono" value="${esc(ORIGIN + selected.path)}" />
+      <div class="panel-head">
+        <div><h2>Request tester</h2><p>${esc(selected.summary)}</p></div>
+        <span class="method ${selected.method === 'GET' ? 'get' : 'post'}">${esc(selected.method)}</span>
       </div>
-      <div id="ep-key-wrap" ${needsKey ? '' : 'hidden'}>${keyField('ep-key')}</div>
-      <label for="ep-body">Body (JSON)</label>
-      <textarea id="ep-body" spellcheck="false" ${hasBody ? '' : 'disabled'}>${hasBody ? esc(selected.body ?? '') : ''}</textarea>
-      <button id="ep-send" type="button">Send</button>
+      <label for="ep-url">Endpoint</label>
+      <div class="input-row">
+        <input id="ep-url" class="mono" value="${esc(ORIGIN + selected.path)}" readonly />
+        <button type="button" class="btn btn-secondary icon-text" id="copy-url">${icon('copy', 15)} Copy</button>
+      </div>
+      <div id="ep-key-wrap" ${needsKey ? '' : 'hidden'}>
+        <label for="ep-key">Gateway key</label>
+        <input id="ep-key" class="mono" type="password" placeholder="pont_sk_…" value="${esc(storedKey())}" autocomplete="off" />
+      </div>
+      <label for="ep-body">Body${hasBody ? ' · JSON' : ''}</label>
+      ${
+        hasBody
+          ? `<textarea id="ep-body" spellcheck="false" class="mono">${esc(body)}</textarea>`
+          : `<div class="no-body">${icon('code', 15)} This endpoint has no request body.</div>`
+      }
+      <div class="tester-actions">
+        <button type="button" class="btn btn-primary" id="ep-send">${icon('bolt', 15)} Send request</button>
+        <span class="dim" id="ep-hint">${needsKey ? 'The key is remembered in this browser.' : 'No key required.'}</span>
+      </div>
       <div id="ep-result"></div>
     `;
-    if (needsKey) {
-      bindKey(tester, 'ep-key');
-    }
-    tester.querySelector('#ep-send')!.addEventListener('click', () => void send());
-  }
+    const keyInput = tester.querySelector<HTMLInputElement>('#ep-key');
+    keyInput?.addEventListener('change', () => saveKey(keyInput.value));
+    tester.querySelector('#copy-url')?.addEventListener('click', () => {
+      void navigator.clipboard?.writeText((tester.querySelector('#ep-url') as HTMLInputElement).value);
+      toast('Endpoint copied');
+    });
+    tester.querySelector('#ep-send')?.addEventListener('click', () => void send());
+  };
 
-  async function send(): Promise<void> {
+  const send = async () => {
     const url = (tester.querySelector('#ep-url') as HTMLInputElement).value.trim();
-    const body = (tester.querySelector('#ep-body') as HTMLTextAreaElement).value.trim();
-    const out = tester.querySelector('#ep-result')!;
+    const body = (tester.querySelector<HTMLTextAreaElement>('#ep-body')?.value ?? '').trim();
+    const out = tester.querySelector<HTMLElement>('#ep-result')!;
     const headers: Record<string, string> = {};
     if (selected.path !== '/health') {
-      const key = (tester.querySelector('#ep-key') as HTMLInputElement).value.trim();
+      const key = (tester.querySelector<HTMLInputElement>('#ep-key') as HTMLInputElement).value.trim();
       saveKey(key);
       if (!key) {
-        out.innerHTML = '<div class="alert">Paste a gateway key.</div>';
+        out.innerHTML = `<div class="inline-alert">${icon('alert', 15)} Paste a gateway key first.</div>`;
         return;
       }
       headers.Authorization = `Bearer ${key}`;
     }
-    if (selected.method !== 'GET') {
-      headers['Content-Type'] = 'application/json';
-    }
+    if (selected.method !== 'GET') headers['Content-Type'] = 'application/json';
     const started = performance.now();
-    out.innerHTML = '<p class="muted">Sending…</p>';
+    out.innerHTML = `<div class="result-waiting">${icon('refresh', 15)} Sending…</div>`;
     try {
       const response = await fetch(url, {
         method: selected.method,
@@ -309,327 +778,36 @@ function renderEndpoints(): HTMLElement {
         body: selected.method === 'GET' ? undefined : body || undefined,
       });
       const text = await response.text();
-      out.replaceChildren(meta(response.status, response.ok, performance.now() - started));
+      const duration = Math.round(performance.now() - started);
+      out.replaceChildren(
+        el(`<div class="response-meta">
+            <span class="pill ${statusClass(response.status)}">${response.status}</span>
+            <span class="dim">${duration} ms</span>
+            <span class="dim mono">${esc(response.headers.get('content-type') ?? '')}</span>
+          </div>`),
+      );
       const pre = document.createElement('pre');
       pre.className = 'response';
       pre.textContent = pretty(text) || '(empty body)';
       out.append(pre);
     } catch (error) {
-      out.innerHTML = `<div class="alert">${esc(error instanceof Error ? error.message : 'Request failed')}</div>`;
+      out.innerHTML = `<div class="inline-alert">${icon('alert', 15)} ${esc(error instanceof Error ? error.message : 'Request failed')}</div>`;
     }
-  }
+  };
 
-  list.addEventListener('click', (event) => {
-    const id = (event.target as HTMLElement).closest<HTMLElement>('button')?.dataset.id;
+  wrap.querySelector('.endpoint-list')!.addEventListener('click', (event) => {
+    const id = (event.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id;
     const next = ROUTES.find((item) => item.id === id);
     if (!next) return;
     selected = next;
+    wrap.querySelectorAll('.endpoint-card').forEach((card) => {
+      card.classList.toggle('selected', (card as HTMLElement).dataset.id === next.id);
+    });
     draw();
   });
+
+  draw();
   return wrap;
-}
-
-interface ModelRow {
-  provider: string;
-  model: string;
-  inputToken: string | null;
-  inputCacheToken: string | null;
-  outputToken: string | null;
-  outputCacheToken: string | null;
-  free: boolean;
-}
-
-interface KeyStatus {
-  id: string;
-  label: string;
-  source: string;
-  maskedKey?: string;
-}
-
-async function renderProviders(): Promise<HTMLElement> {
-  const keys = (await (await adminFetch('/provider-keys')).json()) as KeyStatus[];
-  const models = ((await (await adminFetch('/models')).json()) as { rows: ModelRow[] }).rows;
-  const wrap = el(`
-    <div class="page">
-      <header class="page-head"><h1>Providers</h1></header>
-      <div class="panel" id="key-panel">
-        <h2>API keys</h2>
-        ${keys
-          .map(
-            (key) => `
-          <label for="key-${esc(key.id)}">${esc(key.label)} <span class="muted">${esc(key.maskedKey ?? 'not set')} (${esc(key.source)})</span></label>
-          <div class="field-row">
-            <input id="key-${esc(key.id)}" class="mono" type="password" autocomplete="off" placeholder="Paste key to replace" />
-            <button type="button" data-save="${esc(key.id)}">Save</button>
-          </div>`,
-          )
-          .join('')}
-        <p class="muted" id="key-note"></p>
-      </div>
-      <div class="panel">
-        <table>
-          <thead><tr><th>Provider</th><th>Model</th><th>Price</th><th>Input</th><th>Output</th><th>Free</th></tr></thead>
-          <tbody>
-            ${
-              models.length
-                ? models
-                    .map(
-                      (row) => `<tr>
-                <td>${esc(row.provider)}</td>
-                <td class="mono">${esc(row.model)}</td>
-                <td class="mono">${esc(row.inputToken ? `$${(Number(row.inputToken) * 1000).toFixed(4)}` : '—')}</td>
-                <td class="mono">${esc(priceCell(row.inputToken, row.inputCacheToken))}</td>
-                <td class="mono">${esc(priceCell(row.outputToken, row.outputCacheToken))}</td>
-                <td>${row.free ? 'Yes' : 'No'}</td>
-              </tr>`,
-                    )
-                    .join('')
-                : '<tr><td colspan="6" class="muted">No models. Save a provider key first.</td></tr>'
-            }
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `);
-  wrap.querySelector('#key-panel')!.addEventListener('click', (event) => {
-    const id = (event.target as HTMLElement).closest<HTMLElement>('button')?.dataset.save;
-    if (!id) return;
-    const input = wrap.querySelector(`#key-${CSS.escape(id)}`) as HTMLInputElement;
-    void (async () => {
-      const response = await adminFetch(`/provider-keys/${id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ apiKey: input.value }),
-      });
-      const note = wrap.querySelector('#key-note')!;
-      note.textContent = response.ok ? 'Saved. Reload to refresh the model grid.' : 'Save failed';
-    })();
-  });
-  return wrap;
-}
-
-interface UserRow {
-  username: string;
-  fullName: string;
-  email: string;
-  calls: number;
-  promptTokens: number;
-  completionTokens: number;
-  enabled: boolean;
-}
-
-async function renderUsers(): Promise<HTMLElement> {
-  const data = (await (await adminFetch('/users')).json()) as { users: UserRow[] };
-  const wrap = el(`
-    <div class="page">
-      <header class="page-head"><h1>Users</h1></header>
-      <div class="panel">
-        <table>
-          <thead><tr><th>Username</th><th>Full name</th><th>Email</th><th>Call</th><th>Usage</th><th>Actions</th></tr></thead>
-          <tbody>
-            ${data.users
-              .map(
-                (user) => `<tr>
-              <td class="mono">${esc(user.username)}</td>
-              <td>${esc(user.fullName)}</td>
-              <td>${esc(user.email)}</td>
-              <td>${esc(user.calls)}</td>
-              <td class="mono">${esc(`${((user.promptTokens + user.completionTokens) / 1000).toFixed(1)}k`)}</td>
-              <td class="logs-actions">
-                <button type="button" class="secondary small" data-act="toggle" data-user="${esc(user.username)}" data-enabled="${user.enabled ? '1' : '0'}">${user.enabled ? 'Disable' : 'Enable'}</button>
-                <button type="button" class="secondary small" data-act="logs" data-user="${esc(user.username)}">Logs</button>
-                <button type="button" class="secondary small" data-act="edit" data-user="${esc(user.username)}" data-name="${esc(user.fullName)}">Edit</button>
-                <button type="button" class="secondary small" data-act="key" data-user="${esc(user.username)}">API key</button>
-                <button type="button" class="secondary small" data-act="models" data-user="${esc(user.username)}">Models</button>
-                <button type="button" class="secondary small" data-act="password" data-user="${esc(user.username)}">Reset password</button>
-                <button type="button" class="secondary small" data-act="delete" data-user="${esc(user.username)}">Delete</button>
-              </td>
-            </tr>`,
-              )
-              .join('')}
-          </tbody>
-        </table>
-      </div>
-      <div class="panel" id="user-extra" hidden></div>
-    </div>
-  `);
-  const extra = wrap.querySelector('#user-extra') as HTMLElement;
-  wrap.addEventListener('click', (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
-    if (!button) return;
-    const username = button.dataset.user!;
-    const act = button.dataset.act;
-    void (async () => {
-      if (act === 'toggle') {
-        await adminFetch(`/users/${encodeURIComponent(username)}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ enabled: button.dataset.enabled !== '1' }),
-        });
-        await render();
-        return;
-      }
-      if (act === 'delete') {
-        if (!confirm(`Delete ${username}?`)) return;
-        await adminFetch(`/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
-        await render();
-        return;
-      }
-      if (act === 'password') {
-        const password = prompt(`New password for ${username} (min 8 characters)`);
-        if (!password) return;
-        const response = await adminFetch(`/users/${encodeURIComponent(username)}/password`, {
-          method: 'POST',
-          body: JSON.stringify({ password }),
-        });
-        extra.hidden = false;
-        extra.textContent = response.ok ? 'Password updated.' : 'Password rejected.';
-        return;
-      }
-      if (act === 'logs') {
-        location.hash = `#/logs?username=${encodeURIComponent(username)}`;
-        return;
-      }
-      if (act === 'edit') {
-        extra.hidden = false;
-        extra.innerHTML = `
-          <h2>Edit ${esc(username)}</h2>
-          <label for="edit-username">Username</label>
-          <input id="edit-username" value="${esc(username)}" />
-          <label for="edit-full-name">Full name</label>
-          <input id="edit-full-name" value="${esc(button.dataset.name ?? '')}" />
-          <div><button type="button" id="save-profile">Save</button></div>
-          <p class="muted" id="edit-note"></p>
-        `;
-        extra.querySelector('#save-profile')?.addEventListener('click', () => {
-          const nextUsername = (extra.querySelector('#edit-username') as HTMLInputElement).value;
-          const fullName = (extra.querySelector('#edit-full-name') as HTMLInputElement).value;
-          void (async () => {
-            const response = await adminFetch(`/users/${encodeURIComponent(username)}`, {
-              method: 'PATCH',
-              body: JSON.stringify({ username: nextUsername, fullName }),
-            });
-            const note = extra.querySelector('#edit-note')!;
-            if (!response.ok) {
-              note.textContent = 'Save failed.';
-              return;
-            }
-            await render();
-          })();
-        });
-        return;
-      }
-      if (act === 'key') {
-        const show = async (gatewayApiKey: string | undefined, failed: string) => {
-          extra.hidden = false;
-          extra.innerHTML = gatewayApiKey
-            ? `<h2>API key for ${esc(username)}</h2><p class="mono">${esc(gatewayApiKey)}</p><button type="button" id="rotate-key">Rotate</button>`
-            : `<p>${esc(failed)}</p><button type="button" id="rotate-key">Rotate</button>`;
-          extra.querySelector('#rotate-key')?.addEventListener('click', () => {
-            void (async () => {
-              const response = await adminFetch(`/users/${encodeURIComponent(username)}/api-key`, { method: 'POST' });
-              const body = (await response.json()) as { gatewayApiKey?: string };
-              await show(body.gatewayApiKey, 'Key rotation failed.');
-            })();
-          });
-        };
-        const response = await adminFetch(`/users/${encodeURIComponent(username)}/api-key`);
-        const body = (await response.json()) as { gatewayApiKey?: string; message?: string };
-        await show(response.ok ? body.gatewayApiKey : undefined, body.message ?? 'No stored key. Rotate to issue one.');
-        return;
-      }
-      if (act === 'models') {
-        const catalog = ((await (await adminFetch('/models')).json()) as { rows: ModelRow[] }).rows;
-        const granted = new Set(
-          ((await (await adminFetch(`/users/${encodeURIComponent(username)}/models`)).json()) as { modelIds: string[] })
-            .modelIds,
-        );
-        extra.hidden = false;
-        extra.innerHTML = `
-          <h2>Models for ${esc(username)}</h2>
-          ${
-            catalog.length
-              ? catalog
-                  .map(
-                    (row) =>
-                      `<label><input type="checkbox" value="${esc(row.model)}" ${granted.has(row.model) ? 'checked' : ''}/> ${esc(row.model)}</label>`,
-                  )
-                  .join('<br/>')
-              : '<p class="muted">No catalog models. Add a provider key first.</p>'
-          }
-          <div><button type="button" id="save-models">Save</button></div>
-        `;
-        extra.querySelector('#save-models')?.addEventListener('click', () => {
-          const modelIds = [...extra.querySelectorAll<HTMLInputElement>('input[type=checkbox]:checked')].map(
-            (box) => box.value,
-          );
-          void adminFetch(`/users/${encodeURIComponent(username)}/models`, {
-            method: 'PUT',
-            body: JSON.stringify({ modelIds }),
-          }).then(() => {
-            extra.insertAdjacentHTML('beforeend', '<p class="muted">Saved.</p>');
-          });
-        });
-      }
-    })();
-  });
-  return wrap;
-}
-
-async function renderLogs(username: string): Promise<HTMLElement> {
-  const query = username ? `?username=${encodeURIComponent(username)}` : '';
-  const data = (await (
-    await adminFetch(`/logs${query}`)
-  ).json()) as {
-    items: Array<{
-      method: string;
-      endpoint: string;
-      model: string;
-      username: string;
-      ip: string;
-      inputTokens: number;
-      inputCacheTokens: number;
-      outputTokens: number;
-      outputCacheTokens: number;
-      code: number;
-      createdAt: string;
-    }>;
-  };
-  return el(`
-    <div class="page">
-      <header class="page-head"><h1>Logs${username ? ` · ${esc(username)}` : ''}</h1></header>
-      <div class="panel">
-        <table>
-          <thead><tr><th>Method</th><th>Endpoint</th><th>Model</th><th>Username</th><th>IP</th><th>Input</th><th>Output</th><th>Code</th><th>Date time</th></tr></thead>
-          <tbody>
-            ${
-              data.items.length
-                ? data.items
-                    .map(
-                      (row) => `<tr>
-                <td>${esc(row.method)}</td>
-                <td class="mono">${esc(row.endpoint)}</td>
-                <td class="mono">${esc(row.model)}</td>
-                <td>${esc(row.username)}</td>
-                <td class="mono">${esc(row.ip)}</td>
-                <td class="mono">${esc(tokens(row.inputTokens, row.inputCacheTokens))}</td>
-                <td class="mono">${esc(tokens(row.outputTokens, row.outputCacheTokens))}</td>
-                <td>${esc(row.code)}</td>
-                <td class="mono">${esc(stamp(row.createdAt))}</td>
-              </tr>`,
-                    )
-                    .join('')
-                : '<tr><td colspan="9" class="muted">No requests.</td></tr>'
-            }
-          </tbody>
-        </table>
-      </div>
-    </div>
-  `);
-}
-
-function meta(status: number, ok: boolean, durationMs: number): HTMLElement {
-  return el(
-    `<div class="response-meta"><span class="badge ${ok ? 'good' : 'bad'}">${status}</span><span class="muted">${Math.round(durationMs)} ms</span></div>`,
-  );
 }
 
 function pretty(text: string): string {
@@ -642,7 +820,600 @@ function pretty(text: string): string {
   }
 }
 
-window.addEventListener('hashchange', () => {
-  void render();
-});
+/* ----------------------------------------------------------------- providers */
+
+async function renderProviders(): Promise<HTMLElement> {
+  const [keys, models] = await Promise.all([
+    adminFetch('/provider-keys').then((r) => readJson<KeyStatus[]>(r)),
+    adminFetch('/models').then((r) => readJson<{ rows: ModelRow[] }>(r)),
+  ]);
+  const keyRows = keys ?? [];
+  const rows = models?.rows ?? [];
+
+  const wrap = el(`
+    <div class="page">
+      <div class="page-toolbar">
+        <span class="chip">${icon('providers', 15)} ${keyRows.filter((k) => k.source !== 'none').length} of ${keyRows.length} connected</span>
+        <span class="chip">${icon('bolt', 15)} ${rows.length} models</span>
+      </div>
+      <section class="provider-grid">
+        ${keyRows
+          .map(
+            (key) => `
+          <article class="provider-card${key.source !== 'none' ? ' connected' : ''}">
+            <div class="provider-card-head">
+              <div>
+                <h2>${esc(key.label)}</h2>
+                <p class="mono">${esc(key.maskedKey ?? 'No key configured')}</p>
+              </div>
+              <span class="status-tag ${key.source !== 'none' ? 'on' : 'off'}">
+                <span class="status-dot ${key.source !== 'none' ? 'on' : 'off'}"></span>
+                ${key.source === 'none' ? 'Not set' : key.source === 'env' ? 'From env' : 'Saved'}
+              </span>
+            </div>
+            <div class="input-row">
+              <input type="password" class="mono" id="key-${esc(key.id)}" placeholder="${key.source === 'none' ? 'Paste API key' : 'Replace key'}" autocomplete="off" />
+              <button type="button" class="btn btn-secondary" data-save="${esc(key.id)}">Save</button>
+              ${key.source !== 'none' ? `<button type="button" class="btn btn-ghost" data-clear="${esc(key.id)}">Clear</button>` : ''}
+            </div>
+          </article>`,
+          )
+          .join('')}
+      </section>
+
+      <section class="panel">
+        <div class="panel-head catalog-head">
+          <div><h2>Model catalog</h2><p>Pricing per million tokens, pulled from connected providers</p></div>
+          <div class="filters">
+            <div class="input-wrap small">
+              ${icon('search', 15)}
+              <input id="model-search" placeholder="Search models" autocomplete="off" />
+            </div>
+            <select id="provider-filter" class="select">
+              <option value="">All providers</option>
+              ${[...new Set(rows.map((row) => row.provider))]
+                .map((provider) => `<option value="${esc(provider)}">${esc(provider)}</option>`)
+                .join('')}
+            </select>
+          </div>
+        </div>
+        <div id="catalog-body"></div>
+      </section>
+    </div>
+  `);
+
+  const save = async (id: string, value: string) => {
+    const response = await adminFetch(`/provider-keys/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify({ apiKey: value }),
+    });
+    if (!response.ok) {
+      toast(apiMessage(await readJson(response), 'Could not save key'), 'error');
+      return;
+    }
+    toast(value ? 'Provider key saved' : 'Provider key cleared');
+    await render();
+  };
+
+  wrap.querySelectorAll<HTMLButtonElement>('[data-save]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const id = button.dataset.save!;
+      const input = wrap.querySelector<HTMLInputElement>(`#key-${CSS.escape(id)}`)!;
+      void save(id, input.value.trim());
+    });
+  });
+  wrap.querySelectorAll<HTMLButtonElement>('[data-clear]').forEach((button) => {
+    button.addEventListener('click', () => void save(button.dataset.clear!, ''));
+  });
+
+  const body = wrap.querySelector<HTMLElement>('#catalog-body')!;
+  const search = wrap.querySelector<HTMLInputElement>('#model-search')!;
+  const filter = wrap.querySelector<HTMLSelectElement>('#provider-filter')!;
+
+  const drawCatalog = () => {
+    const query = search.value.trim().toLowerCase();
+    const provider = filter.value;
+    const visible = rows.filter(
+      (row) =>
+        (!provider || row.provider === provider) &&
+        (!query || row.model.toLowerCase().includes(query) || row.provider.toLowerCase().includes(query)),
+    );
+    body.innerHTML = visible.length
+      ? `<div class="table-wrap"><table class="data-table catalog-table">
+          <thead><tr><th>Provider</th><th>Model</th><th class="num">Input · cache / 1M</th><th class="num">Output · cache / 1M</th><th>Tier</th></tr></thead>
+          <tbody>
+            ${visible
+              .map(
+                (row) => `<tr>
+                  <td><span class="provider-chip ${providerClass(row.provider)}">${esc(row.provider)}</span></td>
+                  <td class="mono">${esc(row.model)}</td>
+                  <td class="num mono">${esc(priceCell(row.inputToken, row.inputCacheToken))}</td>
+                  <td class="num mono">${esc(priceCell(row.outputToken, row.outputCacheToken))}</td>
+                  <td>${row.free ? '<span class="pill good">Free</span>' : '<span class="dim">Paid</span>'}</td>
+                </tr>`,
+              )
+              .join('')}
+          </tbody>
+        </table></div>`
+      : emptyState(
+          rows.length ? 'No matching models' : 'No models yet',
+          rows.length ? 'Try a different search or provider.' : 'Add a provider key above to load its catalog.',
+          'bolt',
+        );
+  };
+  search.addEventListener('input', drawCatalog);
+  filter.addEventListener('change', drawCatalog);
+  drawCatalog();
+  return wrap;
+}
+
+/* --------------------------------------------------------------------- users */
+
+async function renderUsers(): Promise<HTMLElement> {
+  const payload = await adminFetch('/users').then((r) => readJson<{ users: UserRow[] }>(r));
+  const users = payload?.users ?? [];
+  const wrap = el(`
+    <div class="page">
+      <div class="page-toolbar">
+        <span class="chip">${icon('users', 15)} ${users.length} ${users.length === 1 ? 'account' : 'accounts'}</span>
+        <button type="button" class="btn btn-primary" id="add-user">${icon('plus', 15)} Add user</button>
+      </div>
+      <section class="panel panel-flush">
+        ${
+          users.length
+            ? `<div class="table-wrap"><table class="data-table users-table">
+                <thead><tr><th>Account</th><th class="num">Calls</th><th class="num">Tokens</th><th>Status</th><th class="right">Actions</th></tr></thead>
+                <tbody>
+                  ${users
+                    .map(
+                      (user) => `<tr>
+                      <td>
+                        <div class="user-cell">
+                          <span class="avatar ${user.admin ? 'admin' : ''}">${esc(initials(user.fullName, user.username))}</span>
+                          <div class="user-cell-text">
+                            <strong>${esc(user.fullName || user.username)}${user.admin ? '<span class="mini-tag">Admin</span>' : ''}</strong>
+                            <span>${esc(user.email || user.username)}</span>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="num mono">${fmtNum(user.calls)}</td>
+                      <td class="num mono">${esc(tokens(user.promptTokens + user.completionTokens, 0))}</td>
+                      <td>
+                        <label class="switch" title="${user.enabled ? 'Enabled' : 'Disabled'}">
+                          <input type="checkbox" class="switch-input" data-toggle="${esc(user.username)}" ${user.enabled ? 'checked' : ''} ${user.username === session?.username ? 'disabled' : ''} />
+                          <span class="switch-track"></span>
+                        </label>
+                      </td>
+                      <td class="right">
+                        <button type="button" class="btn btn-secondary btn-sm" data-manage="${esc(user.username)}">Manage ${icon('chevron', 13)}</button>
+                      </td>
+                    </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table></div>`
+            : emptyState('No users yet', 'Add a user to issue a gateway key and model access.', 'users')
+        }
+      </section>
+    </div>
+  `);
+
+  wrap.querySelector('#add-user')?.addEventListener('click', () => openAddUser());
+
+  wrap.querySelectorAll<HTMLInputElement>('[data-toggle]').forEach((input) => {
+    input.addEventListener('change', () => {
+      const username = input.dataset.toggle!;
+      void (async () => {
+        const response = await adminFetch(`/users/${encodeURIComponent(username)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ enabled: input.checked }),
+        });
+        if (!response.ok) {
+          input.checked = !input.checked;
+          toast(apiMessage(await readJson(response), 'Could not update user'), 'error');
+          return;
+        }
+        toast(input.checked ? 'User enabled' : 'User disabled');
+      })();
+    });
+  });
+
+  wrap.querySelectorAll<HTMLButtonElement>('[data-manage]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const user = users.find((row) => row.username === button.dataset.manage);
+      if (user) void openManageUser(user);
+    });
+  });
+
+  return wrap;
+}
+
+function openAddUser(): void {
+  const modal = openModal({ title: 'Add user', subtitle: 'Create a gateway account with its own API key.' });
+  modal.body.innerHTML = `
+    <form id="create-user" novalidate>
+      <div id="create-fields" class="form-grid">
+        <div class="field"><label for="new-full-name">Full name</label><input id="new-full-name" placeholder="Ada Lovelace" autocomplete="off" /></div>
+        <div class="field"><label for="new-email">Email</label><input id="new-email" type="email" placeholder="ada@company.com" autocomplete="off" /></div>
+        <div class="field"><label for="new-username">Username</label><input id="new-username" placeholder="ada" autocomplete="off" /></div>
+        <div class="field"><label for="new-password">Password</label><input id="new-password" type="password" placeholder="At least 8 characters" autocomplete="new-password" /></div>
+      </div>
+      <p class="form-note">The gateway API key is generated once and shown after creation.</p>
+      <div class="modal-actions" id="create-actions">
+        <button type="button" class="btn btn-ghost" data-cancel>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="create-submit">Create user</button>
+      </div>
+      <div id="create-result"></div>
+    </form>
+  `;
+  modal.body.querySelector('[data-cancel]')?.addEventListener('click', modal.close);
+  const form = modal.body.querySelector<HTMLFormElement>('#create-user')!;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void (async () => {
+      const fullName = modal.body.querySelector<HTMLInputElement>('#new-full-name')!.value.trim();
+      const email = modal.body.querySelector<HTMLInputElement>('#new-email')!.value.trim();
+      const username = modal.body.querySelector<HTMLInputElement>('#new-username')!.value.trim();
+      const password = modal.body.querySelector<HTMLInputElement>('#new-password')!.value;
+      const space = fullName.indexOf(' ');
+      const payload = {
+        username,
+        email,
+        password,
+        firstName: space === -1 ? fullName : fullName.slice(0, space),
+        lastName: space === -1 ? '' : fullName.slice(space + 1).trim(),
+        enabled: true,
+        admin: false,
+      };
+      if (!username || !password) {
+        toast('Username and password are required', 'error');
+        return;
+      }
+      if (!email) {
+        toast('Email is required', 'error');
+        return;
+      }
+      const submit = modal.body.querySelector<HTMLButtonElement>('#create-submit')!;
+      submit.disabled = true;
+      submit.textContent = 'Creating…';
+      const response = await adminFetch('/users', { method: 'POST', body: JSON.stringify(payload) });
+      const body = await readJson<{ gatewayApiKey?: string; message?: string }>(response);
+      if (!response.ok) {
+        toast(apiMessage(body, 'Could not create user'), 'error');
+        submit.disabled = false;
+        submit.textContent = 'Create user';
+        return;
+      }
+      modal.body.querySelector('#create-fields')!.classList.add('hidden');
+      modal.body.querySelector('#create-actions')!.classList.add('hidden');
+      const result = modal.body.querySelector<HTMLElement>('#create-result')!;
+      result.innerHTML = `
+        <div class="success-block">
+          <div class="success-head">${icon('check', 16)} User created</div>
+          <p>Copy the gateway key now — it is only shown once.</p>
+          <div class="secret-row"><code class="mono">${esc(body?.gatewayApiKey ?? '')}</code><button type="button" class="btn btn-secondary btn-sm" id="copy-created">${icon('copy', 14)} Copy</button></div>
+          <button type="button" class="btn btn-primary" id="done-created">Done</button>
+        </div>`;
+      result.querySelector('#copy-created')?.addEventListener('click', () => {
+        void navigator.clipboard?.writeText(body?.gatewayApiKey ?? '');
+        toast('API key copied');
+      });
+      result.querySelector('#done-created')?.addEventListener('click', () => {
+        modal.close();
+        void render();
+      });
+    })();
+  });
+}
+
+async function openManageUser(user: UserRow): Promise<void> {
+  const isSelf = user.username === session?.username;
+  const displayName = user.fullName || user.username;
+  const modal = openModal({
+    title: displayName,
+    subtitle: user.email || user.username,
+    wide: true,
+  });
+  modal.body.innerHTML = `<div class="loading-page compact"><span class="spinner"></span></div>`;
+
+  const [catalogPayload, grantsPayload] = await Promise.all([
+    adminFetch('/models').then((r) => readJson<{ rows: ModelRow[] }>(r)),
+    adminFetch(`/users/${encodeURIComponent(user.username)}/models`).then((r) =>
+      readJson<{ modelIds: string[]; customized: boolean }>(r),
+    ),
+  ]);
+  const catalog = catalogPayload?.rows ?? [];
+  const customized = grantsPayload?.customized ?? false;
+  const grants = new Set(
+    customized ? grantsPayload?.modelIds ?? [] : catalog.map((row) => row.model),
+  );
+  const grouped = new Map<string, ModelRow[]>();
+  for (const row of catalog) {
+    const list = grouped.get(row.provider) ?? [];
+    list.push(row);
+    grouped.set(row.provider, list);
+  }
+
+  modal.body.innerHTML = `
+    <div class="manage">
+      <section class="manage-section">
+        <div class="manage-head"><h3>Profile</h3><p>Name, sign-in email and username.</p></div>
+        <div class="form-grid">
+          <div class="field"><label for="m-full">Full name</label><input id="m-full" value="${esc(user.fullName)}" /></div>
+          <div class="field"><label for="m-email">Email</label><input id="m-email" type="email" value="${esc(user.email)}" /></div>
+          <div class="field"><label for="m-username">Username</label><input id="m-username" value="${esc(user.username)}" /></div>
+        </div>
+        <div class="manage-actions"><button type="button" class="btn btn-primary btn-sm" id="save-profile">Save profile</button></div>
+      </section>
+
+      <section class="manage-section manage-row">
+        <div><h3>Access</h3><p>${user.enabled ? 'This account can call the gateway.' : 'Sign-in and gateway calls are blocked.'}</p></div>
+        <label class="switch"><input type="checkbox" class="switch-input" id="m-enabled" ${user.enabled ? 'checked' : ''} ${isSelf ? 'disabled' : ''} /><span class="switch-track"></span></label>
+      </section>
+
+      <section class="manage-section">
+        <div class="manage-head"><h3>Gateway key</h3><p>Bearer token used against <span class="mono">/api/v1</span>.</p></div>
+        <div id="key-box"><div class="dim">Loading key…</div></div>
+      </section>
+
+      <section class="manage-section">
+        <div class="manage-head"><h3>Model access</h3><p>${customized ? 'Custom allowlist for this account.' : 'Inheriting every eligible model. Unchecking models creates a custom allowlist.'}</p></div>
+        ${
+          catalog.length
+            ? `<div class="model-grid">${[...grouped.entries()]
+                .map(
+                  ([provider, rows]) => `<div class="model-group">
+                    <span class="provider-chip ${providerClass(provider)}">${esc(provider)}</span>
+                    <div class="model-list">
+                      ${rows
+                        .map(
+                          (row) => `<label class="check"><input type="checkbox" value="${esc(row.model)}" ${grants.has(row.model) ? 'checked' : ''} /><span>${esc(row.model)}</span></label>`,
+                        )
+                        .join('')}
+                    </div>
+                  </div>`,
+                )
+                .join('')}</div>
+              <div class="manage-actions"><button type="button" class="btn btn-primary btn-sm" id="save-models">Save model access</button></div>`
+            : emptyState('No catalog models', 'Configure a provider key first.', 'bolt')
+        }
+      </section>
+
+      <section class="manage-section">
+        <div class="manage-head"><h3>Reset password</h3><p>At least 8 characters.</p></div>
+        <div class="input-row">
+          <input type="password" id="m-password" placeholder="New password" autocomplete="new-password" />
+          <button type="button" class="btn btn-secondary" id="set-password">Update password</button>
+        </div>
+      </section>
+
+      <section class="manage-section danger-zone">
+        <div><h3>Delete account</h3><p>${isSelf ? 'You cannot delete the account you are signed in with.' : 'Removes the user, their key and model grants. This cannot be undone.'}</p></div>
+        <button type="button" class="btn btn-danger btn-sm" id="delete-user" ${isSelf ? 'disabled' : ''}>${icon('trash', 14)} Delete user</button>
+      </section>
+    </div>
+  `;
+
+  const body = modal.body;
+  body.querySelector('#save-profile')?.addEventListener('click', () => {
+    void (async () => {
+      const fullName = body.querySelector<HTMLInputElement>('#m-full')!.value.trim();
+      const email = body.querySelector<HTMLInputElement>('#m-email')!.value.trim();
+      const username = body.querySelector<HTMLInputElement>('#m-username')!.value.trim();
+      const response = await adminFetch(`/users/${encodeURIComponent(user.username)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ fullName, email, username }),
+      });
+      if (!response.ok) {
+        toast(apiMessage(await readJson(response), 'Could not save profile'), 'error');
+        return;
+      }
+      if (isSelf && session) {
+        session = { ...session, fullName, email, username };
+      }
+      toast('Profile updated');
+      modal.close();
+      await render();
+    })();
+  });
+
+  body.querySelector<HTMLInputElement>('#m-enabled')?.addEventListener('change', (event) => {
+    const input = event.currentTarget as HTMLInputElement;
+    void (async () => {
+      const response = await adminFetch(`/users/${encodeURIComponent(user.username)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled: input.checked }),
+      });
+      if (!response.ok) {
+        input.checked = !input.checked;
+        toast(apiMessage(await readJson(response), 'Could not update access'), 'error');
+        return;
+      }
+      toast(input.checked ? 'Account enabled' : 'Account disabled');
+    })();
+  });
+
+  const keyBox = body.querySelector<HTMLElement>('#key-box')!;
+  const drawKey = (key: string | null) => {
+    keyBox.innerHTML = key
+      ? `<div class="secret-row"><code class="mono">${esc(key)}</code>
+           <button type="button" class="btn btn-secondary btn-sm" id="copy-key">${icon('copy', 14)} Copy</button>
+           <button type="button" class="btn btn-ghost btn-sm" id="rotate-key">Rotate</button></div>`
+      : `<div class="secret-row"><span class="dim">No stored key. Rotate to issue one.</span>
+           <button type="button" class="btn btn-secondary btn-sm" id="rotate-key">Rotate</button></div>`;
+    keyBox.querySelector('#copy-key')?.addEventListener('click', () => {
+      void navigator.clipboard?.writeText(key ?? '');
+      toast('API key copied');
+    });
+    keyBox.querySelector('#rotate-key')?.addEventListener('click', () => {
+      void (async () => {
+        const response = await adminFetch(`/users/${encodeURIComponent(user.username)}/api-key`, { method: 'POST' });
+        const data = await readJson<{ gatewayApiKey?: string; message?: string }>(response);
+        if (!response.ok || !data?.gatewayApiKey) {
+          toast(apiMessage(data, 'Could not rotate key'), 'error');
+          return;
+        }
+        drawKey(data.gatewayApiKey);
+        toast('Gateway key rotated');
+      })();
+    });
+  };
+  void (async () => {
+    const response = await adminFetch(`/users/${encodeURIComponent(user.username)}/api-key`);
+    if (response.ok) {
+      const data = await readJson<{ gatewayApiKey?: string }>(response);
+      drawKey(data?.gatewayApiKey ?? null);
+    } else {
+      drawKey(null);
+    }
+  })();
+
+  body.querySelector('#save-models')?.addEventListener('click', () => {
+    void (async () => {
+      const modelIds = [...body.querySelectorAll<HTMLInputElement>('.model-list input:checked')].map(
+        (input) => input.value,
+      );
+      const response = await adminFetch(`/users/${encodeURIComponent(user.username)}/models`, {
+        method: 'PUT',
+        body: JSON.stringify({ modelIds }),
+      });
+      if (!response.ok) {
+        toast(apiMessage(await readJson(response), 'Could not save model access'), 'error');
+        return;
+      }
+      toast(`${modelIds.length} model${modelIds.length === 1 ? '' : 's'} granted`);
+    })();
+  });
+
+  body.querySelector('#set-password')?.addEventListener('click', () => {
+    void (async () => {
+      const input = body.querySelector<HTMLInputElement>('#m-password')!;
+      const password = input.value;
+      if (password.length < 8) {
+        toast('Password must be at least 8 characters', 'error');
+        return;
+      }
+      const response = await adminFetch(`/users/${encodeURIComponent(user.username)}/password`, {
+        method: 'POST',
+        body: JSON.stringify({ password }),
+      });
+      if (!response.ok) {
+        toast(apiMessage(await readJson(response), 'Could not update password'), 'error');
+        return;
+      }
+      input.value = '';
+      toast('Password updated');
+    })();
+  });
+
+  body.querySelector('#delete-user')?.addEventListener('click', () => {
+    if (isSelf) return;
+    void (async () => {
+      if (!window.confirm(`Delete ${displayName}? This cannot be undone.`)) return;
+      const response = await adminFetch(`/users/${encodeURIComponent(user.username)}`, { method: 'DELETE' });
+      if (!response.ok) {
+        toast(apiMessage(await readJson(response), 'Could not delete user'), 'error');
+        return;
+      }
+      toast('User deleted');
+      modal.close();
+      await render();
+    })();
+  });
+}
+
+/* ---------------------------------------------------------------------- logs */
+
+async function renderLogs(preselect: string): Promise<HTMLElement> {
+  const [payload, usersPayload] = await Promise.all([
+    adminFetch('/logs?limit=500').then((r) => readJson<{ total: number; items: LogRow[] }>(r)),
+    adminFetch('/users').then((r) => readJson<{ users: UserRow[] }>(r)),
+  ]);
+  const all = payload?.items ?? [];
+  const users = usersPayload?.users ?? [];
+  const wrap = el(`
+    <div class="page">
+      <section class="panel">
+        <div class="panel-head logs-head">
+          <div><h2>All requests</h2><p><span id="log-count">${fmtNum(payload?.total ?? all.length)}</span> total requests</p></div>
+          <div class="filters">
+            <select id="log-user" class="select">
+              <option value="">All users</option>
+              ${users.map((user) => `<option value="${esc(user.username)}" ${user.username === preselect ? 'selected' : ''}>${esc(user.username)}</option>`).join('')}
+            </select>
+            <select id="log-status" class="select">
+              <option value="">Any status</option>
+              <option value="good">2xx success</option>
+              <option value="warn">4xx client</option>
+              <option value="bad">5xx error</option>
+            </select>
+            <div class="input-wrap small">
+              ${icon('search', 15)}
+              <input id="log-search" placeholder="Search endpoint or model" autocomplete="off" />
+            </div>
+          </div>
+        </div>
+        <div id="log-body"></div>
+      </section>
+    </div>
+  `);
+  const body = wrap.querySelector<HTMLElement>('#log-body')!;
+  const userFilter = wrap.querySelector<HTMLSelectElement>('#log-user')!;
+  const statusFilter = wrap.querySelector<HTMLSelectElement>('#log-status')!;
+  const search = wrap.querySelector<HTMLInputElement>('#log-search')!;
+
+  const draw = () => {
+    const query = search.value.trim().toLowerCase();
+    const user = userFilter.value;
+    const status = statusFilter.value;
+    const visible = all.filter(
+      (row) =>
+        (!user || row.username === user) &&
+        (!status || statusClass(row.code) === status) &&
+        (!query ||
+          row.endpoint.toLowerCase().includes(query) ||
+          row.model.toLowerCase().includes(query) ||
+          row.username.toLowerCase().includes(query)),
+    );
+    if (!visible.length) {
+      body.innerHTML = emptyState(
+        all.length ? 'No matching requests' : 'No requests yet',
+        all.length ? 'Adjust the filters to widen the search.' : 'Gateway calls will appear here as they happen.',
+        'logs',
+      );
+      return;
+    }
+    body.innerHTML = `<div class="table-wrap"><table class="data-table logs-table">
+      <thead><tr><th>Status</th><th>Endpoint</th><th>Model</th><th>User</th><th>IP</th><th class="num">In</th><th class="num">Out</th><th class="num">When</th></tr></thead>
+      <tbody>
+        ${visible
+          .map(
+            (row) => `<tr>
+              <td><span class="pill ${statusClass(row.code)}">${esc(row.code)}</span></td>
+              <td><span class="method ${row.method === 'GET' ? 'get' : 'post'}">${esc(row.method)}</span><span class="mono ellipsis">${esc(row.endpoint)}</span></td>
+              <td class="mono ellipsis">${esc(row.model || '—')}</td>
+              <td>${esc(row.username)}</td>
+              <td class="mono dim">${esc(row.ip || '—')}</td>
+              <td class="num mono">${esc(tokens(row.inputTokens, row.inputCacheTokens))}</td>
+              <td class="num mono">${esc(tokens(row.outputTokens, row.outputCacheTokens))}</td>
+              <td class="num dim" title="${esc(stamp(row.createdAt))}">${esc(relative(row.createdAt))}</td>
+            </tr>`,
+          )
+          .join('')}
+      </tbody>
+    </table></div>`;
+  };
+  userFilter.addEventListener('change', () => {
+    if (userFilter.value) {
+      location.hash = `#/logs?username=${encodeURIComponent(userFilter.value)}`;
+    }
+    draw();
+  });
+  statusFilter.addEventListener('change', draw);
+  search.addEventListener('input', draw);
+  draw();
+  return wrap;
+}
+
+window.addEventListener('hashchange', () => void render());
 void render();

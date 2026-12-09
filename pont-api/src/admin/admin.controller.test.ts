@@ -59,8 +59,8 @@ describe('admin API', () => {
         cookie = `pont_admin=${token}`;
       },
     } as unknown as Response;
-    const login = await controller.login({ username: 'admin', password: 'admin' }, res);
-    expect(login.username).toBe('admin');
+    const login = await controller.login({ username: 'admin@pont.local', password: 'admin@pont.local' }, res);
+    expect(login).toMatchObject({ username: 'admin', email: 'admin@pont.local' });
 
     const req = { headers: { cookie } } as Request;
     const saved = controller.setKey(req, 'openai', { apiKey: 'sk-test-openai-key-value' });
@@ -69,5 +69,36 @@ describe('admin API', () => {
 
     const cleared = controller.setKey(req, 'openai', { apiKey: '' });
     expect(cleared.source).toBe('none');
+
+    expect(controller.session(req)).toMatchObject({
+      username: 'admin',
+      email: 'admin@pont.local',
+      fullName: 'Pont Admin',
+    });
+
+    const created = await controller.createUser(req, {
+      username: 'member',
+      email: 'member@pont.local',
+      password: 'member-pass',
+      firstName: 'Member',
+      lastName: 'One',
+      enabled: true,
+      admin: false,
+    });
+    expect(created.user).toEqual({ username: 'member', email: 'member@pont.local' });
+    expect(created.gatewayApiKey.startsWith('pont_sk_')).toBe(true);
+
+    const updated = controller.setEnabled(req, res, 'member', {
+      fullName: 'Member Two',
+      email: 'member.two@pont.local',
+    });
+    expect(updated).toMatchObject({ fullName: 'Member Two', email: 'member.two@pont.local' });
+
+    expect(controller.userModelsList(req, 'member')).toEqual({ modelIds: [], customized: false });
+    controller.setUserModels(req, 'member', { modelIds: ['ocg-claude-haiku-5-5'] });
+    expect(controller.userModelsList(req, 'member')).toEqual({
+      modelIds: ['ocg-claude-haiku-5-5'],
+      customized: true,
+    });
   });
 });
