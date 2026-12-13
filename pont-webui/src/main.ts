@@ -10,7 +10,7 @@ const KEY_STORAGE = 'pont_gateway_key';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
 type Method = 'GET' | 'POST';
-type Page = '/overview' | '/endpoints' | '/providers' | '/users' | '/logs';
+type Page = '/overview' | '/endpoints' | '/providers' | '/users' | '/logs' | '/docs';
 
 interface RouteDef {
   id: string;
@@ -128,6 +128,7 @@ const NAV: Array<{ path: Page; label: string; title: string; subtitle: string; i
   { path: '/providers', label: 'Providers', title: 'Providers', subtitle: 'Upstream credentials and the models they unlock.', icon: 'providers' },
   { path: '/users', label: 'Users', title: 'Users', subtitle: 'Gateway accounts, keys and per-model access.', icon: 'users' },
   { path: '/logs', label: 'Logs', title: 'Request log', subtitle: 'Every call through the gateway, with tokens and status.', icon: 'logs' },
+  { path: '/docs', label: 'Docs', title: 'Documentation', subtitle: 'Base URL, authentication, endpoints and client setup.', icon: 'book' },
 ];
 
 const ICON_PATHS: Record<string, string> = {
@@ -136,6 +137,7 @@ const ICON_PATHS: Record<string, string> = {
   providers: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   logs: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -191,6 +193,8 @@ function esc(value: unknown): string {
 }
 
 function route(): Page {
+  // Public docs live on the real path /docs (see render()); console pages keep hash routing.
+  if (/^\/docs\/?$/.test(location.pathname)) return '/docs';
   const hash = location.hash.replace(/^#/, '') || '/overview';
   const path = hash.split('?')[0];
   return NAV.some((item) => item.path === path) ? (path as Page) : '/overview';
@@ -411,7 +415,8 @@ function renderLogin(errorText = ''): HTMLElement {
         <p class="auth-error" id="login-error" ${errorText ? '' : 'hidden'}>${esc(errorText)}</p>
         <button type="submit" class="btn btn-primary btn-block" id="login-submit">Sign in ${icon('arrow', 16)}</button>
         <p class="auth-foot">
-          <span class="dot-live"></span> Unified bridge to OpenCode Go and OpenRouter
+          <span class="dot-live"></span> Unified bridge to OpenCode Go and OpenRouter ·
+          <a class="text-link" href="/docs">API documentation</a>
         </p>
       </form>
     </div>
@@ -551,6 +556,14 @@ function renderShell(page: (typeof NAV)[number]): { shell: HTMLElement; main: HT
 async function render(): Promise<void> {
   const seq = ++renderSeq;
   const path = route();
+  // Docs are public reference material for pont_sk_ holders, who have no console login — no session check.
+  if (path === '/docs') {
+    document.title = 'Pont · API documentation';
+    app.innerHTML = '';
+    app.append(renderDocs());
+    return;
+  }
+  document.title = 'Pont · Gateway console';
   if (!session) {
     session = await loadSession();
   }
@@ -583,6 +596,316 @@ async function render(): Promise<void> {
     );
     main.querySelector('#retry')?.addEventListener('click', () => void render());
   }
+}
+
+/* -------------------------------------------------------------------- docs */
+
+const DOCS_BASE = `${location.origin}/v1`;
+
+function docsCode(lang: string, code: string): string {
+  return `<div class="docs-code"><div class="docs-code-head"><span>${esc(lang)}</span><button type="button" class="docs-copy" aria-label="Copy code example">${icon('copy', 14)}</button></div><pre>${esc(code)}</pre></div>`;
+}
+
+const DOCS_NAV: Array<{ group: string; links: Array<{ id: string; label: string }> }> = [
+  {
+    group: 'Getting started',
+    links: [
+      { id: 'introduction', label: 'Introduction' },
+      { id: 'quickstart', label: 'Quickstart' },
+      { id: 'authentication', label: 'Authentication' },
+    ],
+  },
+  {
+    group: 'API reference',
+    links: [
+      { id: 'models', label: 'Models' },
+      { id: 'chat-completions', label: 'Chat Completions' },
+      { id: 'responses', label: 'Responses' },
+      { id: 'messages', label: 'Messages' },
+      { id: 'embeddings', label: 'Embeddings' },
+      { id: 'catalog', label: 'Catalog endpoints' },
+    ],
+  },
+  {
+    group: 'Concepts',
+    links: [
+      { id: 'sessions', label: 'Sessions & caching' },
+      { id: 'errors', label: 'Errors' },
+      { id: 'limits', label: 'Limits' },
+    ],
+  },
+  {
+    group: 'Client setup',
+    links: [{ id: 'clients', label: 'SDKs & tools' }],
+  },
+];
+
+function docsAnchor(id: string, label: string): string {
+  return `<a href="#${id}" data-docs-anchor="${id}">${esc(label)}</a>`;
+}
+
+function renderDocs(): HTMLElement {
+  const base = DOCS_BASE;
+  const curl = (path: string, body: string) =>
+    docsCode(
+      'bash · curl',
+      `curl ${base}${path} \\
+  -H "Authorization: Bearer $PONT_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '${body}'`,
+    );
+  const endpointRows = ROUTES.map(
+    (routeDef) => `<tr>
+      <td><span class="method ${routeDef.method.toLowerCase()}">${routeDef.method}</span><code class="mono">${esc(routeDef.path.replace('/api/v1', '/v1'))}</code></td>
+      <td>${esc(routeDef.summary)}</td>
+    </tr>`,
+  ).join('');
+
+  const root = el(`
+    <div class="docs">
+      <header class="docs-topbar">
+        <a class="brand" href="/docs" aria-label="Pont documentation home">
+          <span class="brand-tile">${brandMark(24)}</span>
+          <span class="brand-text"><strong>Pont</strong><span>Documentation</span></span>
+        </a>
+        <nav class="docs-topnav" aria-label="Documentation">
+          <a class="active" href="/docs">Documentation</a>
+          <a href="/#/endpoints">Endpoints</a>
+          <a href="/#/overview">Console</a>
+        </nav>
+        <span class="docs-base-chip mono" title="API base URL">
+          ${esc(base)}
+          <button type="button" class="docs-copy docs-copy-text" data-copy-value="${esc(base)}" aria-label="Copy base URL">${icon('copy', 13)}</button>
+        </span>
+      </header>
+
+      <div class="docs-layout">
+        <aside class="docs-side">
+          <div class="input-wrap small">
+            ${icon('search', 15)}
+            <input id="docs-search" type="search" placeholder="Search documentation…" aria-label="Search documentation" />
+          </div>
+          <nav aria-label="Documentation sections">
+            ${DOCS_NAV.map(
+              (section) => `<div class="docs-nav-group">
+                <span class="nav-label">${esc(section.group)}</span>
+                ${section.links.map((link) => docsAnchor(link.id, link.label)).join('')}
+              </div>`,
+            ).join('')}
+          </nav>
+        </aside>
+
+        <article class="docs-main">
+          <section class="docs-section docs-hero" id="introduction">
+            <span class="eyebrow">Pont documentation</span>
+            <h1>One gateway for OpenCode Go and OpenRouter</h1>
+            <p class="docs-lead">
+              Pont exposes the OpenCode Go and OpenRouter API standards on a single base URL with a per-user
+              gateway key. Send standard requests, stream responses, and let the model id pick the provider —
+              upstream keys never leave the server.
+            </p>
+            <div class="docs-card-grid">
+              <div class="docs-card">
+                <h3>Pass-through first</h3>
+                <p>Same-protocol calls are forwarded unchanged — only the model id is rewritten. Status, headers, bodies and SSE keep-alive comments reach you as-is.</p>
+              </div>
+              <div class="docs-card">
+                <h3>Bridge only when needed</h3>
+                <p>An OpenCode Go model serves exactly one protocol. When your client speaks another, Pont translates Chat, Messages and Responses in both directions — streaming, tools, images, reasoning and usage included.</p>
+              </div>
+              <div class="docs-card">
+                <h3>Api keys stay server-side</h3>
+                <p>You authenticate with a <code>pont_sk_…</code> key issued from the Pont panel. Upstream account administration is never exposed.</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="docs-section" id="quickstart">
+            <h2>Quickstart</h2>
+            <ol class="docs-steps">
+              <li><strong>Get a gateway key</strong> — an admin issues your <code>pont_sk_…</code> key from the Pont panel (Users).</li>
+              <li><strong>Point your client at Pont</strong> — set the base URL to <code class="mono">${esc(base)}</code>.</li>
+              <li><strong>Pick a model from <code>GET /v1/models</code></strong> and make your first call:</li>
+            </ol>
+            ${curl('/chat/completions', `{\n  "model": "ocg-kimi-k3",\n  "messages": [{ "role": "user", "content": "Say hi in five words." }]\n}`)}
+            <div class="docs-callout">
+              <h3>Endpoint summary</h3>
+              <div class="table-wrap"><table class="data-table"><tbody>${endpointRows}</tbody></table></div>
+              <p>Every <code>/v1/…</code> route also works as <code>/api/v1/…</code>.</p>
+            </div>
+          </section>
+
+          <section class="docs-section" id="authentication">
+            <h2>Authentication</h2>
+            <p>Send your gateway key as a bearer token. Anthropic-style clients may send <code>x-api-key</code> instead — Pont accepts both. Console session tokens are rejected on the gateway.</p>
+            ${docsCode('http', `Authorization: Bearer pont_sk_…\n# or, for Anthropic SDKs:\nx-api-key: pont_sk_…`)}
+            <p>Model access is per user: <code>GET /v1/models</code> only lists models an admin assigned to you, and calls to other models are rejected.</p>
+          </section>
+
+          <section class="docs-section" id="models">
+            <h2>Models</h2>
+            <p><code>GET /v1/models</code> merges every configured provider into one OpenRouter-shaped list and accepts the OpenRouter query language — <code>q</code>, <code>output_modalities</code>, <code>input_modalities</code>, <code>supported_parameters</code>, <code>context</code>, <code>min_price</code>, <code>max_price</code>, <code>sort</code>, <code>limit</code>, <code>offset</code>.</p>
+            ${docsCode('bash · curl', `curl "${base}/models?supported_parameters=tools&limit=20" \\\n  -H "Authorization: Bearer $PONT_API_KEY"`)}
+            <h3>Model ids</h3>
+            <div class="table-wrap"><table class="data-table">
+              <thead><tr><th>Style</th><th>Examples</th><th>Notes</th></tr></thead>
+              <tbody>
+                <tr><td>Pont ids</td><td class="mono">ocg-kimi-k3 · or-anthropic-claude-sonnet-4.5</td><td>Unambiguous across providers — recommended for client config.</td></tr>
+                <tr><td>Native ids</td><td class="mono">kimi-k3 · anthropic/claude-sonnet-4.5</td><td>Matched against the cached catalogs; ids returned by <code>/models</code> always map back exactly.</td></tr>
+              </tbody>
+            </table></div>
+            <p>Rows carry <code>supported_parameters</code> (for example <code>tools</code>), <code>architecture</code> modalities, context length and pricing — clients such as OpenClaw use these fields to decide tool and vision support.</p>
+          </section>
+
+          <section class="docs-section" id="chat-completions">
+            <h2>Chat Completions</h2>
+            <p><code>POST /v1/chat/completions</code> — the OpenAI Chat Completions surface used by most clients (<code>openai-completions</code> transports). Streaming (<code>"stream": true</code>), tools, structured outputs and vision are preserved; OpenCode Go models that natively speak Messages or Responses are bridged.</p>
+            ${curl('/chat/completions', `{\n  "model": "ocg-kimi-k3",\n  "messages": [{ "role": "user", "content": "Say hi in five words." }],\n  "stream": true\n}`)}
+          </section>
+
+          <section class="docs-section" id="responses">
+            <h2>Responses</h2>
+            <p><code>POST /v1/responses</code> — the OpenAI Responses surface (<code>openai-responses</code> transports, e.g. Codex). Pont bridges to the model's declared upstream API when needed and translates errors into the Responses error shape.</p>
+            ${curl('/responses', `{\n  "model": "ocg-kimi-k3",\n  "input": "Say hi in five words."\n}`)}
+          </section>
+
+          <section class="docs-section" id="messages">
+            <h2>Messages</h2>
+            <p><code>POST /v1/messages</code> — the Anthropic Messages surface (<code>anthropic-messages</code> transports, e.g. Claude Code). Stop reasons and usage/cache counters are preserved across the bridge, and errors use the Anthropic envelope.</p>
+            ${curl('/messages', `{\n  "model": "ocg-kimi-k3",\n  "max_tokens": 64,\n  "messages": [{ "role": "user", "content": "Say hi in five words." }]\n}`)}
+            <p><code>POST /v1/messages/count_tokens</code> is available for Messages-native OpenCode Go models; OpenRouter does not expose token counting.</p>
+          </section>
+
+          <section class="docs-section" id="embeddings">
+            <h2>Embeddings</h2>
+            <p><code>POST /v1/embeddings</code> — OpenAI-shaped embeddings for memory search and indexing. <code>input</code> accepts a string or an array of strings.</p>
+            ${curl('/embeddings', `{\n  "model": "or-openai-text-embedding-3-small",\n  "input": "Pont is a gateway."\n}`)}
+          </section>
+
+          <section class="docs-section" id="catalog">
+            <h2>Catalog endpoints</h2>
+            <p>OpenRouter-shaped catalog routes, proxied with the server-side upstream key:</p>
+            <div class="table-wrap"><table class="data-table"><tbody>
+              <tr><td><span class="method get">GET</span><code class="mono">/v1/models/user</code></td><td>Same merged model list as <code>/v1/models</code>.</td></tr>
+              <tr><td><span class="method get">GET</span><code class="mono">/v1/models/count</code></td><td>Number of models available to you.</td></tr>
+              <tr><td><span class="method get">GET</span><code class="mono">/v1/models/{author}/{slug}/endpoints</code></td><td>Provider endpoints for one OpenRouter model.</td></tr>
+              <tr><td><span class="method get">GET</span><code class="mono">/v1/providers</code></td><td>OpenRouter provider metadata.</td></tr>
+              <tr><td><span class="method get">GET</span><code class="mono">/v1/endpoints/zdr</code></td><td>Zero-data-retention endpoints.</td></tr>
+              <tr><td><span class="method get">GET</span><code class="mono">/v1/generation?id=…</code></td><td>Cost and token counts for one generation.</td></tr>
+            </tbody></table></div>
+          </section>
+
+          <section class="docs-section" id="sessions">
+            <h2>Sessions &amp; caching</h2>
+            <p>OpenCode Go routes chat, responses and messages by conversation. Pont preserves your native session headers and attribution headers, and honors <code>session_id</code> / <code>prompt_cache_key</code> in the request body. Without any of these it derives a stable id from the conversation's first user message, so prompt caching keeps working.</p>
+            ${docsCode('http', `x-opencode-session: <conversation-id>\n# native headers are preserved, never shadowed:\n# x-claude-code-session-id · session_id · x-session-id\n# x-session-affinity · x-conversation-id\n# OpenRouter attribution (forwarded):\n# HTTP-Referer · X-OpenRouter-Title · X-OpenRouter-Categories`)}
+            <p>Your <code>User-Agent</code> is forwarded upstream; Pont's own user agent is only a fallback.</p>
+          </section>
+
+          <section class="docs-section" id="errors">
+            <h2>Errors</h2>
+            <p>Errors match the skin you called — status codes and upstream headers such as <code>Retry-After</code> and <code>X-Generation-Id</code> are preserved.</p>
+            <div class="table-wrap"><table class="data-table">
+              <thead><tr><th>Route skin</th><th>Shape</th></tr></thead>
+              <tbody>
+                <tr><td><code>Chat Completions · Embeddings · catalog</code></td><td class="mono">{ "error": { "code", "message", "metadata": { "error_type" } } }</td></tr>
+                <tr><td><code>Responses</code></td><td class="mono">{ "error": { "code", "message", "error_type" } }</td></tr>
+                <tr><td><code>Messages</code></td><td class="mono">{ "type": "error", "error": { "type", "message" }, "request_id" }</td></tr>
+              </tbody>
+            </table></div>
+          </section>
+
+          <section class="docs-section" id="limits">
+            <h2>Limits</h2>
+            <div class="docs-callout docs-callout-warn">
+              <ul>
+                <li>Upstream account administration (<code>/credits</code>, <code>/key(s)</code>, guardrails, BYOK, workspaces, batches, files) is deliberately not exposed — the gateway holds the admin's upstream credentials.</li>
+                <li>Image, video and audio generation endpoints are not covered yet.</li>
+                <li><code>/messages/count_tokens</code> only works for Messages-native OpenCode Go models.</li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="docs-section" id="clients">
+            <h2>SDKs &amp; tools</h2>
+            <h3>OpenAI / OpenRouter SDKs</h3>
+            ${docsCode('TypeScript', `import OpenAI from "openai";
+
+const client = new OpenAI({ baseURL: "${base}", apiKey: process.env.PONT_API_KEY });
+const result = await client.chat.completions.create({
+  model: "anthropic/claude-sonnet-4.5", // any id from GET /v1/models
+  messages: [{ role: "user", content: "Hi" }],
+});`)}
+            <h3>Claude Code (Anthropic Messages)</h3>
+            ${docsCode('bash', `export ANTHROPIC_BASE_URL=${location.origin}\nexport ANTHROPIC_API_KEY=<your pont_sk_… key>\n# Use a Messages-native model, or a Pont id such as ocg-claude-haiku-5-5.`)}
+            <h3>OpenCode (native OpenCode Go provider)</h3>
+            ${docsCode('json', `{\n  "provider": {\n    "opencode-go": {\n      "npm": "@ai-sdk/openai-compatible",\n      "options": { "baseURL": "${base}", "apiKey": "{env:PONT_API_KEY}" }\n    }\n  },\n  "model": "opencode-go/kimi-k3"\n}`)}
+            <h3>Codex (Responses API)</h3>
+            ${docsCode('toml', `# ~/.codex/config.toml\nmodel = "grok-4.7"\nmodel_provider = "pont"\n\n[model_providers.pont]\nname = "Pont"\nbase_url = "${base}"\nenv_key = "PONT_API_KEY"\nwire_api = "responses"`)}
+            <h3>OpenClaw (custom provider)</h3>
+            ${docsCode('json5', `{\n  models: {\n    providers: {\n      pont: {\n        baseUrl: "${base}",\n        apiKey: "$PONT_API_KEY",\n        api: "openai-completions", // or "openai-responses" / "anthropic-messages"\n      },\n    },\n  },\n  agents: { defaults: { model: { primary: "pont/ocg-kimi-k3" } } },\n}`)}
+          </section>
+
+          <footer class="docs-foot">
+            <p>Pont · Unified bridge to <a href="https://opencode.ai/docs/go" target="_blank" rel="noreferrer">OpenCode Go</a> and <a href="https://openrouter.ai/docs/api_reference/overview" target="_blank" rel="noreferrer">OpenRouter</a></p>
+          </footer>
+        </article>
+
+        <aside class="docs-toc" aria-label="On this page">
+          <span class="nav-label">On this page</span>
+          ${DOCS_NAV.flatMap((section) => section.links).map((link) => docsAnchor(link.id, link.label)).join('')}
+        </aside>
+      </div>
+    </div>
+  `);
+
+  root.querySelectorAll<HTMLAnchorElement>('[data-docs-anchor]').forEach((anchor) => {
+    anchor.addEventListener('click', (event) => {
+      event.preventDefault();
+      const id = anchor.dataset.docsAnchor ?? '';
+      document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      // Path stays /docs, so a reload or copy-paste keeps the reader on these docs, not the console router.
+      history.replaceState(null, '', `/docs#${id}`);
+    });
+  });
+
+  root.querySelectorAll<HTMLButtonElement>('.docs-copy').forEach((button) => {
+    button.addEventListener('click', () => {
+      const value =
+        button.dataset.copyValue ?? button.closest('.docs-code')?.querySelector('pre')?.textContent ?? '';
+      void navigator.clipboard?.writeText(value).then(() => toast('Copied to clipboard'));
+    });
+  });
+
+  const search = root.querySelector<HTMLInputElement>('#docs-search')!;
+  search.addEventListener('input', () => {
+    const query = search.value.trim().toLowerCase();
+    root.querySelectorAll<HTMLElement>('.docs-nav-group').forEach((group) => {
+      let visible = 0;
+      group.querySelectorAll<HTMLAnchorElement>('a').forEach((link) => {
+        const show = !query || link.textContent.toLowerCase().includes(query);
+        link.classList.toggle('hidden', !show);
+        if (show) visible += 1;
+      });
+      group.classList.toggle('hidden', visible === 0);
+    });
+  });
+
+  const spy = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        root.querySelectorAll(`[data-docs-anchor="${entry.target.id}"]`).forEach((link) => {
+          root.querySelectorAll('[data-docs-anchor]').forEach((other) => other.classList.remove('active'));
+          link.classList.add('active');
+        });
+      }
+    },
+    { rootMargin: '-25% 0px -65% 0px' },
+  );
+  root.querySelectorAll('.docs-section').forEach((section) => spy.observe(section));
+
+  return root;
 }
 
 /* ------------------------------------------------------------------ overview */
