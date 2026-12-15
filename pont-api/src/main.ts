@@ -36,6 +36,11 @@ async function bootstrap(): Promise<void> {
       });
       return;
     }
+    // Extension clients (Verso) call the admin API with a Bearer token from a chrome-extension:// origin.
+    if (req.headers.origin?.startsWith('chrome-extension://')) {
+      callback(null, { origin: req.headers.origin, credentials: true });
+      return;
+    }
     callback(null, { origin: config.webuiOrigin, credentials: true });
   });
   // Gateway errors use the upstream API envelopes (OpenRouter / Anthropic) instead of Nest's.

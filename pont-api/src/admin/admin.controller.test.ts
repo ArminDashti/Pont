@@ -61,6 +61,11 @@ describe('admin API', () => {
     } as unknown as Response;
     const login = await controller.login({ username: 'admin@pont.local', password: 'admin@pont.local' }, res);
     expect(login).toMatchObject({ username: 'admin', email: 'admin@pont.local' });
+    expect(login.token).toBeTruthy();
+
+    // Extension clients authenticate with the Bearer token instead of the cookie.
+    const bearerReq = { headers: { authorization: `Bearer ${login.token}` } } as Request;
+    expect(controller.session(bearerReq)).toMatchObject({ username: 'admin', email: 'admin@pont.local' });
 
     const req = { headers: { cookie } } as Request;
     const saved = controller.setKey(req, 'openai', { apiKey: 'sk-test-openai-key-value' });

@@ -46,7 +46,7 @@ export class AdminController {
   async login(
     @Body() body: { username?: string; password?: string },
     @Res({ passthrough: true }) res: Response,
-  ): Promise<{ username: string; email: string; fullName: string }> {
+  ): Promise<{ username: string; email: string; fullName: string; token: string }> {
     const username = body?.username?.trim() ?? '';
     const password = body?.password ?? '';
     if (!username || !password) {
@@ -58,10 +58,12 @@ export class AdminController {
     }
     const token = this.sessions.create(user.username);
     res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/' });
+    // The token also rides in the body: extension clients (Verso) cannot rely on the cookie across sites.
     return {
       username: user.username,
       email: user.email,
       fullName: `${user.firstName} ${user.lastName}`.trim(),
+      token,
     };
   }
 
@@ -81,6 +83,8 @@ export class AdminController {
 
   @Post('logout')
   logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): { ok: true } {
+    const authorization = req.headers.authorization;
+    this.sessions.destroy(authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : undefined);
     this.sessions.destroy(readCookie(req.headers.cookie, COOKIE));
     res.clearCookie(COOKIE, { path: '/' });
     return { ok: true };
@@ -379,7 +383,10 @@ export class AdminController {
   }
 
   private requireAdmin(req: Request): string {
-    const username = this.sessions.username(readCookie(req.headers.cookie, COOKIE));
+    const authorization = req.headers.authorization;
+    const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7).trim() : undefined;
+    const username =
+      this.sessions.username(bearer) ?? this.sessions.username(readCookie(req.headers.cookie, COOKIE));
     if (!username) {
       throw new UnauthorizedException('Sign in required');
     }
