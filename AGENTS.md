@@ -10,7 +10,7 @@ After any change, always:
 
 ## Gateway standards (required)
 
-Pont is a bridge to **OpenCode Go** and **OpenRouter**. Every gateway change must keep the
+VersoGate is a bridge to **OpenCode Go** and **OpenRouter**. Every gateway change must keep the
 client-facing API conformant with their published standards:
 
 - **OpenCode Go** — https://opencode.ai/docs/go
@@ -20,7 +20,7 @@ client-facing API conformant with their published standards:
   - Chat/responses/messages require a stable `x-opencode-session` per conversation. Preserve the
     native session headers Go recognises (`x-claude-code-session-id`, `session_id`/`session-id`,
     `x-session-id`, `x-session-affinity`, `x-conversation-id`) instead of shadowing them.
-  - Forward the client's own `User-Agent`; `PONT_USER_AGENT` is only the fallback.
+  - Forward the client's own `User-Agent`; `VERSOGATE_USER_AGENT` is only the fallback.
 - **OpenRouter** — https://openrouter.ai/docs/api_reference/overview
   - The three skins (`/chat/completions`, `/responses`, `/messages`) plus `/embeddings` and the
     models catalog. Pass requests/responses through untouched unless routing requires a change.
@@ -34,5 +34,5 @@ client-facing API conformant with their published standards:
   usage/cache counters intact in both directions, including streaming and mid-stream errors.
 - **Never expose upstream account administration** (`/credits`, `/key`, `/keys`, guardrails,
   BYOK, workspaces, SCIM, batches, files): the gateway holds the admin's upstream credentials.
-- Every behaviour change needs tests under `pont-api/src` (`pnpm --filter @pont/api test`) and a
-  clean `pnpm --filter @pont/api run type-check`.
+- Every behaviour change needs tests under `versogate-api/src` (`pnpm --filter @versogate/api test`) and a
+  clean `pnpm --filter @versogate/api run type-check`.

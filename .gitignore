@@ -8,7 +8,7 @@ openvpn/auth.txt
 !.env.example
 docker-compose.override.yml
 *.local.*
-.pont-*-backup*.json
+.versogate-*-backup*.json
 
 .agents/
 .cursor/mcp.json
@@ -17,5 +17,5 @@ docker-compose.override.yml
 .cursor/agents/
 .cursor/tools/
 
-pont.db.bak-*
+versogate.db.bak-*
 *.db.bak*

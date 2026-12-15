@@ -5,6 +5,6 @@ Place your client profile here, for example:
 - `client.ovpn`
 - `auth.txt` (if your profile uses `auth-user-pass`)
 
-Mount this folder into the `pont-api` container at `/etc/openvpn/pont/`.
+Mount this folder into the `versogate-api` container at `/etc/openvpn/versogate/`.
 
-Set `PONT_OPENVPN_CONFIG=client.ovpn` (default). For local dev without VPN, set `PONT_OPENVPN_SKIP=1`.
+Set `VERSOGATE_OPENVPN_CONFIG=client.ovpn` (default). For local dev without VPN, set `VERSOGATE_OPENVPN_SKIP=1`.

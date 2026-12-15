@@ -29,362 +29,362 @@
     "ast_hash": "f560463888127ea25abf0edcdec7a3a8",
     "semantic_hash": ""
   },
-  "pont-api/nest-cli.json": {
+  "versogate-api/nest-cli.json": {
     "mtime": 1793209811.1589606,
     "ast_hash": "fa439650fa28a1a7aa8c2b6d81c8cc20",
     "semantic_hash": ""
   },
-  "pont-api/package.json": {
+  "versogate-api/package.json": {
     "mtime": 1794419042.3501623,
     "ast_hash": "93e08d970b892c1cb5bd956222c2b098",
     "semantic_hash": ""
   },
-  "pont-api/src/app.module.ts": {
+  "versogate-api/src/app.module.ts": {
     "mtime": 1795188001.2472827,
     "ast_hash": "f1a114d14c4a5cebd9869bb5e0ebbee2",
     "semantic_hash": ""
   },
-  "pont-api/src/auth/bearer.ts": {
+  "versogate-api/src/auth/bearer.ts": {
     "mtime": 1793209811.1639643,
     "ast_hash": "de9ab97844164884c22f82769dc9eafc",
     "semantic_hash": ""
   },
-  "pont-api/src/auth/gateway-api-key.ts": {
+  "versogate-api/src/auth/gateway-api-key.ts": {
     "mtime": 1793466433.5316632,
     "ast_hash": "8eddae2ebc30705037ebc3b7166d0652",
     "semantic_hash": ""
   },
-  "pont-api/src/config/pont.config.ts": {
+  "versogate-api/src/config/versogate.config.ts": {
     "mtime": 1795188001.2472827,
     "ast_hash": "815137c725a2be32c8cfc53cd362804c",
     "semantic_hash": ""
   },
-  "pont-api/src/gateway/gateway.module.ts": {
+  "versogate-api/src/gateway/gateway.module.ts": {
     "mtime": 1795172490.7027824,
     "ast_hash": "a552bec368a4a32c5a5fe1290d75a3e9",
     "semantic_hash": ""
   },
-  "pont-api/src/gateway/provider-proxy.service.test.ts": {
+  "versogate-api/src/gateway/provider-proxy.service.test.ts": {
     "mtime": 1795188001.2482822,
     "ast_hash": "dc69ef9fe9c2b2a93eb12f3fbb954b0f",
     "semantic_hash": ""
   },
-  "pont-api/src/gateway/provider-proxy.service.ts": {
+  "versogate-api/src/gateway/provider-proxy.service.ts": {
     "mtime": 1795172490.7047853,
     "ast_hash": "90a51248280c386b989061ffef19db27",
     "semantic_hash": ""
   },
-  "pont-api/src/gateway/unified-gateway.controller.ts": {
+  "versogate-api/src/gateway/unified-gateway.controller.ts": {
     "mtime": 1793209811.1709645,
     "ast_hash": "d2c350b587699e43faf9757c217518af",
     "semantic_hash": ""
   },
-  "pont-api/src/gateway/upstream-auth.service.test.ts": {
+  "versogate-api/src/gateway/upstream-auth.service.test.ts": {
     "mtime": 1795172490.7047853,
     "ast_hash": "d556fec34985f612ce47ed2a16dbcc09",
     "semantic_hash": ""
   },
-  "pont-api/src/gateway/upstream-auth.service.ts": {
+  "versogate-api/src/gateway/upstream-auth.service.ts": {
     "mtime": 1793466433.5316632,
     "ast_hash": "091597f48a31bb31c48581a08c31635a",
     "semantic_hash": ""
   },
-  "pont-api/src/health/health.controller.ts": {
+  "versogate-api/src/health/health.controller.ts": {
     "mtime": 1795172490.705783,
     "ast_hash": "c3cc9997241bd4861cebf6e1e35f9da8",
     "semantic_hash": ""
   },
-  "pont-api/src/http/read-json-body.ts": {
+  "versogate-api/src/http/read-json-body.ts": {
     "mtime": 1793209811.1749642,
     "ast_hash": "9db0e761b6700e75fa3e81af9bf954e5",
     "semantic_hash": ""
   },
-  "pont-api/src/logging/client-ip.ts": {
+  "versogate-api/src/logging/client-ip.ts": {
     "mtime": 1793912247.448033,
     "ast_hash": "cfad9cd715ecc74bc1d3c495c897c8c6",
     "semantic_hash": ""
   },
-  "pont-api/src/logging/conversation-parse.ts": {
+  "versogate-api/src/logging/conversation-parse.ts": {
     "mtime": 1793912280.4087675,
     "ast_hash": "9a15b591c493d1be4469ac89e1a4bcbc",
     "semantic_hash": ""
   },
-  "pont-api/src/logging/request-meta.test.ts": {
+  "versogate-api/src/logging/request-meta.test.ts": {
     "mtime": 1793359893.4786112,
     "ast_hash": "fc0416b7c1d8862e8aed4f6a9e58a374",
     "semantic_hash": ""
   },
-  "pont-api/src/logging/request-meta.ts": {
+  "versogate-api/src/logging/request-meta.ts": {
     "mtime": 1793359874.3671818,
     "ast_hash": "0c35612fd4647093be150b8da4113c49",
     "semantic_hash": ""
   },
-  "pont-api/src/logging/usage.test.ts": {
+  "versogate-api/src/logging/usage.test.ts": {
     "mtime": 1793912406.6261084,
     "ast_hash": "f6f544122889ef18681234e491180dca",
     "semantic_hash": ""
   },
-  "pont-api/src/logging/usage.ts": {
+  "versogate-api/src/logging/usage.ts": {
     "mtime": 1793912276.1663404,
     "ast_hash": "c5cb468a599d870afc9180847c18c8eb",
     "semantic_hash": ""
   },
-  "pont-api/src/main.ts": {
+  "versogate-api/src/main.ts": {
     "mtime": 1795188001.2492828,
     "ast_hash": "29456d2c8d86ecfd499e0be28d6c86a1",
     "semantic_hash": ""
   },
-  "pont-api/src/models/pont-model-id.test.ts": {
+  "versogate-api/src/models/versogate-model-id.test.ts": {
     "mtime": 1795188001.2502828,
     "ast_hash": "8d0613270d461497c67a6c7e7f3343c7",
     "semantic_hash": ""
   },
-  "pont-api/src/models/pont-model-id.ts": {
+  "versogate-api/src/models/versogate-model-id.ts": {
     "mtime": 1795188001.2512858,
     "ast_hash": "2c665175fbba6eb7e664a50c802769ce",
     "semantic_hash": ""
   },
-  "pont-api/src/models/transform-models-response.ts": {
+  "versogate-api/src/models/transform-models-response.ts": {
     "mtime": 1793209811.1804702,
     "ast_hash": "80624d367b1447b13c949dc6e6d427e8",
     "semantic_hash": ""
   },
-  "pont-api/src/models/upstream-model-catalog.test.ts": {
+  "versogate-api/src/models/upstream-model-catalog.test.ts": {
     "mtime": 1793338536.1048877,
     "ast_hash": "448d9061d14aa09d20b600448426ab68",
     "semantic_hash": ""
   },
-  "pont-api/src/models/upstream-model-catalog.ts": {
+  "versogate-api/src/models/upstream-model-catalog.ts": {
     "mtime": 1793338532.2085466,
     "ast_hash": "2fa3e1706ce1d45a58eb168adaca64da",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/anthropic-bridge/anthropic-bridge.test.ts": {
+  "versogate-api/src/opencode-go/anthropic-bridge/anthropic-bridge.test.ts": {
     "mtime": 1793209811.1844707,
     "ast_hash": "078aa2ef2424e76703115e943ed88612",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/anthropic-bridge/anthropic-to-openai.ts": {
+  "versogate-api/src/opencode-go/anthropic-bridge/anthropic-to-openai.ts": {
     "mtime": 1793209811.1854703,
     "ast_hash": "f895d0fa33b08eb55deb1fa49332b452",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/anthropic-bridge/json.ts": {
+  "versogate-api/src/opencode-go/anthropic-bridge/json.ts": {
     "mtime": 1793209811.1864707,
     "ast_hash": "7a8315d305810e9fe66b6ccd1f13eb72",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/anthropic-bridge/openai-to-anthropic.ts": {
+  "versogate-api/src/opencode-go/anthropic-bridge/openai-to-anthropic.ts": {
     "mtime": 1793209811.1864707,
     "ast_hash": "399a31811cafdd5fa37295d3e2d7cfc4",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/bearer-and-app-keys.test.ts": {
+  "versogate-api/src/opencode-go/bearer-and-app-keys.test.ts": {
     "mtime": 1793209811.1874697,
     "ast_hash": "0edfe8623308e1232b7ce88b32de6feb",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/responses-bridge/openai-to-responses.ts": {
+  "versogate-api/src/opencode-go/responses-bridge/openai-to-responses.ts": {
     "mtime": 1793209811.1884718,
     "ast_hash": "dd1e08910c23d19e8dfc4ab0d96a661a",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/responses-bridge/responses-bridge.test.ts": {
+  "versogate-api/src/opencode-go/responses-bridge/responses-bridge.test.ts": {
     "mtime": 1793209811.1894712,
     "ast_hash": "b2ae8606906ae304ed11d872bacfba2c",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/responses-bridge/responses-to-openai.ts": {
+  "versogate-api/src/opencode-go/responses-bridge/responses-to-openai.ts": {
     "mtime": 1793209811.1904707,
     "ast_hash": "5525644263c5d5ead761da4fc084d666",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/sampling.util.test.ts": {
+  "versogate-api/src/opencode-go/sampling.util.test.ts": {
     "mtime": 1793209811.1904707,
     "ast_hash": "8bc2e8dc39dddebb248bcefac3642f66",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/sampling.util.ts": {
+  "versogate-api/src/opencode-go/sampling.util.ts": {
     "mtime": 1793209811.1914706,
     "ast_hash": "79ab013694ca4a8bc472dafab67da8f2",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/session.util.test.ts": {
+  "versogate-api/src/opencode-go/session.util.test.ts": {
     "mtime": 1793209811.1924706,
     "ast_hash": "6a33f0f7b57c602bc79978fac0bb9f37",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/session.util.ts": {
+  "versogate-api/src/opencode-go/session.util.ts": {
     "mtime": 1793209811.1924706,
     "ast_hash": "0217f5ee21e044d3ce8966424c60d3d7",
     "semantic_hash": ""
   },
-  "pont-api/src/opencode-go/upstream-url.ts": {
+  "versogate-api/src/opencode-go/upstream-url.ts": {
     "mtime": 1795172490.7067852,
     "ast_hash": "27d45bb6d1869532082ad673d47a4987",
     "semantic_hash": ""
   },
-  "pont-api/src/providers/provider-auth.ts": {
+  "versogate-api/src/providers/provider-auth.ts": {
     "mtime": 1793209811.1944711,
     "ast_hash": "6152e05622bf4c8479d2dfa1cfa5b62d",
     "semantic_hash": ""
   },
-  "pont-api/src/providers/provider-catalog.module.ts": {
+  "versogate-api/src/providers/provider-catalog.module.ts": {
     "mtime": 1793209811.1944711,
     "ast_hash": "a6f5b0063bf8b0f23ac18ea51d8877e1",
     "semantic_hash": ""
   },
-  "pont-api/src/providers/provider-definitions.ts": {
+  "versogate-api/src/providers/provider-definitions.ts": {
     "mtime": 1795188001.2522829,
     "ast_hash": "f14ea1729176e40b876a62c1711c38f2",
     "semantic_hash": ""
   },
-  "pont-api/src/providers/provider-registry.service.ts": {
+  "versogate-api/src/providers/provider-registry.service.ts": {
     "mtime": 1795188001.2522829,
     "ast_hash": "10d71e5365d47062e57aeaa826a98a0a",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/app-config.service.test.ts": {
+  "versogate-api/src/settings/app-config.service.test.ts": {
     "mtime": 1793209811.1984704,
     "ast_hash": "54994075f4817ccaa00fc4c05c6ac287",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/app-config.service.ts": {
+  "versogate-api/src/settings/app-config.service.ts": {
     "mtime": 1793209811.1994708,
     "ast_hash": "78544d6aa1508069ede2bbaca491da46",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/app-model.service.ts": {
+  "versogate-api/src/settings/app-model.service.ts": {
     "mtime": 1793209811.1994708,
     "ast_hash": "ad7045fb64e6b5089e140cb4fb518d76",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/eligible-models.service.test.ts": {
+  "versogate-api/src/settings/eligible-models.service.test.ts": {
     "mtime": 1793466433.5316632,
     "ast_hash": "f11c3e92ac9bbd0e43b17c10b96a6d9b",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/eligible-models.service.ts": {
+  "versogate-api/src/settings/eligible-models.service.ts": {
     "mtime": 1795172490.7077863,
     "ast_hash": "6bd56b4b4d62bea66ad3a4dd2b4ad48c",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/password.test.ts": {
+  "versogate-api/src/settings/password.test.ts": {
     "mtime": 1793209811.202471,
     "ast_hash": "21ec365f41ace5f3eb1aaf58038afef3",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/password.ts": {
+  "versogate-api/src/settings/password.ts": {
     "mtime": 1793209811.2034714,
     "ast_hash": "cf5aba10e9545281d367c9f1d21793a0",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/provider-keys.service.ts": {
+  "versogate-api/src/settings/provider-keys.service.ts": {
     "mtime": 1793314321.5664208,
     "ast_hash": "7894701fc432efc9bccf807c9e330e07",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/services.service.ts": {
+  "versogate-api/src/settings/services.service.ts": {
     "mtime": 1793209811.2044737,
     "ast_hash": "f79953c79152be3b237a0c85710c4d45",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/users.service.test.ts": {
+  "versogate-api/src/settings/users.service.test.ts": {
     "mtime": 1793209811.2054708,
     "ast_hash": "db3c6bcaa4d0d29e4de3ccb78dd9e19f",
     "semantic_hash": ""
   },
-  "pont-api/src/settings/users.service.ts": {
+  "versogate-api/src/settings/users.service.ts": {
     "mtime": 1795201954.309888,
     "ast_hash": "e961ad2c4e737161ccf4473f1c338678",
     "semantic_hash": ""
   },
-  "pont-api/src/store/bootstrap.service.test.ts": {
+  "versogate-api/src/store/bootstrap.service.test.ts": {
     "mtime": 1793820276.9214299,
     "ast_hash": "80d7567d6e7bdf84923225a75eeed44f",
     "semantic_hash": ""
   },
-  "pont-api/src/store/bootstrap.service.ts": {
+  "versogate-api/src/store/bootstrap.service.ts": {
     "mtime": 1793912686.6834986,
     "ast_hash": "d54fb303c5fbba13880ca0faac3aa2da",
     "semantic_hash": ""
   },
-  "pont-api/src/store/gateway-database.ts": {
+  "versogate-api/src/store/gateway-database.ts": {
     "mtime": 1793912393.7356753,
     "ast_hash": "754ab2e64a6de57e665ee1ee3d327802",
     "semantic_hash": ""
   },
-  "pont-api/src/store/request-events.service.ts": {
+  "versogate-api/src/store/request-events.service.ts": {
     "mtime": 1795172490.7077863,
     "ast_hash": "e7d193defb2385ac1e8e7770720389bf",
     "semantic_hash": ""
   },
-  "pont-api/src/store/request-log.repository.test.ts": {
+  "versogate-api/src/store/request-log.repository.test.ts": {
     "mtime": 1795172490.7087827,
     "ast_hash": "2c1950badb842e6c66b0f40bfd1d5fe2",
     "semantic_hash": ""
   },
-  "pont-api/src/store/request-log.repository.ts": {
+  "versogate-api/src/store/request-log.repository.ts": {
     "mtime": 1795188001.256362,
     "ast_hash": "8729501644bae46052e2c78d9a8eebbf",
     "semantic_hash": ""
   },
-  "pont-api/src/store/settings.repository.ts": {
+  "versogate-api/src/store/settings.repository.ts": {
     "mtime": 1793209811.2094703,
     "ast_hash": "c794c05aabefe914af5f356e43c5bc53",
     "semantic_hash": ""
   },
-  "pont-api/src/store/store.module.ts": {
+  "versogate-api/src/store/store.module.ts": {
     "mtime": 1795188001.256362,
     "ast_hash": "1f63232884e8e3891d0b2666c2f6472b",
     "semantic_hash": ""
   },
-  "pont-api/src/store/user-models.repository.ts": {
+  "versogate-api/src/store/user-models.repository.ts": {
     "mtime": 1793209811.2104704,
     "ast_hash": "c253f589cade9100c2d56191e7410601",
     "semantic_hash": ""
   },
-  "pont-api/src/store/users.repository.test.ts": {
+  "versogate-api/src/store/users.repository.test.ts": {
     "mtime": 1795201969.8266697,
     "ast_hash": "53638df8e2728c44ce82ab40683d73f4",
     "semantic_hash": ""
   },
-  "pont-api/src/store/users.repository.ts": {
+  "versogate-api/src/store/users.repository.ts": {
     "mtime": 1795201950.8736238,
     "ast_hash": "1ed84679996f0aea2edab2594b218b49",
     "semantic_hash": ""
   },
-  "pont-api/tsconfig.build.json": {
+  "versogate-api/tsconfig.build.json": {
     "mtime": 1793209811.2144706,
     "ast_hash": "88ff9513e2fc121ee71974f79d0c6fa1",
     "semantic_hash": ""
   },
-  "pont-api/tsconfig.json": {
+  "versogate-api/tsconfig.json": {
     "mtime": 1793209811.2144706,
     "ast_hash": "97d56c6f7ee9001e32fba13d25a11127",
     "semantic_hash": ""
   },
-  "pont-api/vitest.config.ts": {
+  "versogate-api/vitest.config.ts": {
     "mtime": 1793209811.21547,
     "ast_hash": "3afc875f7e04de15d0271eb47503d12c",
     "semantic_hash": ""
   },
-  "pont-webui/package.json": {
+  "versogate-webui/package.json": {
     "mtime": 1793209811.218471,
     "ast_hash": "847e16c82fdcc5fdb28b68fe5b03a3c7",
     "semantic_hash": ""
   },
-  "pont-webui/src/main.ts": {
+  "versogate-webui/src/main.ts": {
     "mtime": 1795201965.718331,
     "ast_hash": "ee94f80abbc4fa0e8e965e25e001b53f",
     "semantic_hash": ""
   },
-  "pont-webui/tsconfig.json": {
+  "versogate-webui/tsconfig.json": {
     "mtime": 1793209811.2314188,
     "ast_hash": "9f3631106c9ab4e4170135c20557459f",
     "semantic_hash": ""
   },
-  "pont-webui/vite.config.ts": {
+  "versogate-webui/vite.config.ts": {
     "mtime": 1795188001.2583704,
     "ast_hash": "4b8a95dfced04008ef85fe2b65adb955",
     "semantic_hash": ""
@@ -414,17 +414,17 @@
     "ast_hash": "bba31c33d2f76fce55906767e8ffd6d5",
     "semantic_hash": ""
   },
-  "pont-api/README.md": {
+  "versogate-api/README.md": {
     "mtime": 1795172490.7007833,
     "ast_hash": "52e6ad0c1a066717d8c498c4fbc3f410",
     "semantic_hash": ""
   },
-  "pont-webui/index.html": {
+  "versogate-webui/index.html": {
     "mtime": 1793352495.6263137,
     "ast_hash": "d18ea7d37b693538614ec8b23e99f472",
     "semantic_hash": ""
   },
-  "docs/Pont-User-Guide-FA.pdf": {
+  "docs/VersoGate-User-Guide-FA.pdf": {
     "mtime": 1793209811.1450639,
     "ast_hash": "301508a03688fa9fd2c48d4568d6279a",
     "semantic_hash": ""
@@ -444,52 +444,52 @@
     "ast_hash": "70074ee0aa1803f0f2b328e5bd7f4c04",
     "semantic_hash": ""
   },
-  "pont-webui/public/brand/dark-full.png": {
+  "versogate-webui/public/brand/dark-full.png": {
     "mtime": 1793209811.2204714,
     "ast_hash": "00ab8a290e726e8b781b2e734188a4c5",
     "semantic_hash": ""
   },
-  "pont-webui/public/brand/dark-icon.png": {
+  "versogate-webui/public/brand/dark-icon.png": {
     "mtime": 1793209811.2214737,
     "ast_hash": "e2032c7891d395a603ddff8de09c700e",
     "semantic_hash": ""
   },
-  "pont-webui/public/brand/light-full.png": {
+  "versogate-webui/public/brand/light-full.png": {
     "mtime": 1793209811.2254708,
     "ast_hash": "9dbae76b1517733013f0d82fa376ff2b",
     "semantic_hash": ""
   },
-  "pont-webui/public/brand/light-icon.png": {
+  "versogate-webui/public/brand/light-icon.png": {
     "mtime": 1793209811.2274709,
     "ast_hash": "b1933f3561c6ccf4cc83aeb65f9c9354",
     "semantic_hash": ""
   },
-  "pont-api/src/admin/admin-session.service.ts": {
+  "versogate-api/src/admin/admin-session.service.ts": {
     "mtime": 1795188001.2427752,
     "ast_hash": "e77b120f97b58ee3099236172fae9f84",
     "semantic_hash": ""
   },
-  "pont-api/src/admin/admin.controller.test.ts": {
+  "versogate-api/src/admin/admin.controller.test.ts": {
     "mtime": 1795188001.2437744,
     "ast_hash": "35cb2b5cad02b5449c79c6a28f5aec9c",
     "semantic_hash": ""
   },
-  "pont-api/src/admin/admin.controller.ts": {
+  "versogate-api/src/admin/admin.controller.ts": {
     "mtime": 1795201958.482143,
     "ast_hash": "84fde5a9fa24744dae9a1d97f18bc385",
     "semantic_hash": ""
   },
-  "pont-api/src/admin/admin.module.ts": {
+  "versogate-api/src/admin/admin.module.ts": {
     "mtime": 1795188001.2462876,
     "ast_hash": "9f23402132e296e23f45e5fb84cb0d83",
     "semantic_hash": ""
   },
-  "pont-api/src/webui/webui.controller.ts": {
+  "versogate-api/src/webui/webui.controller.ts": {
     "mtime": 1794419042.3551674,
     "ast_hash": "efe484436fd127f14b351c2ecde850ff",
     "semantic_hash": ""
   },
-  "pont-api/src/webui/webui.module.ts": {
+  "versogate-api/src/webui/webui.module.ts": {
     "mtime": 1794419042.3561678,
     "ast_hash": "b12f1c317b1f228bc934c1b3edfba1d4",
     "semantic_hash": ""
