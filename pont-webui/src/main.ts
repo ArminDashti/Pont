@@ -122,13 +122,13 @@ const ROUTES: RouteDef[] = [
   },
 ];
 
-const NAV: Array<{ path: Page; label: string; title: string; subtitle: string; icon: string }> = [
-  { path: '/overview', label: 'Overview', title: 'Overview', subtitle: 'Gateway health, traffic and access at a glance.', icon: 'overview' },
-  { path: '/endpoints', label: 'Endpoints', title: 'Endpoints', subtitle: 'Inspect the public API surface and send live test calls.', icon: 'endpoints' },
-  { path: '/providers', label: 'Providers', title: 'Providers', subtitle: 'Upstream credentials and the models they unlock.', icon: 'providers' },
-  { path: '/users', label: 'Users', title: 'Users', subtitle: 'Gateway accounts, keys and per-model access.', icon: 'users' },
-  { path: '/logs', label: 'Logs', title: 'Request log', subtitle: 'Every call through the gateway, with tokens and status.', icon: 'logs' },
-  { path: '/docs', label: 'Docs', title: 'Documentation', subtitle: 'Base URL, authentication, endpoints and client setup.', icon: 'book' },
+const NAV: Array<{ path: Page; label: string; icon: string }> = [
+  { path: '/overview', label: 'Overview', icon: 'overview' },
+  { path: '/endpoints', label: 'Endpoints', icon: 'endpoints' },
+  { path: '/providers', label: 'Providers', icon: 'providers' },
+  { path: '/users', label: 'Users', icon: 'users' },
+  { path: '/logs', label: 'Logs', icon: 'logs' },
+  { path: '/docs', label: 'Docs', icon: 'book' },
 ];
 
 const ICON_PATHS: Record<string, string> = {
@@ -511,17 +511,6 @@ function renderShell(page: (typeof NAV)[number]): { shell: HTMLElement; main: HT
         </div>
       </aside>
       <div class="workspace">
-        <header class="topbar">
-          <div class="topbar-title">
-            <span class="crumb">Pont / ${esc(page.label)}</span>
-            <h1>${esc(page.title)}</h1>
-            <p>${esc(page.subtitle)}</p>
-          </div>
-          <div class="topbar-actions">
-            <span class="health" id="health"><span class="health-dot"></span> Checking</span>
-            <button type="button" class="icon-btn" id="refresh" aria-label="Refresh" title="Refresh">${icon('refresh', 17)}</button>
-          </div>
-        </header>
         <main class="content" id="main"></main>
       </div>
     </div>
@@ -538,18 +527,6 @@ function renderShell(page: (typeof NAV)[number]): { shell: HTMLElement; main: HT
       await render();
     })();
   });
-  shell.querySelector('#refresh')?.addEventListener('click', () => void render());
-  const health = shell.querySelector<HTMLElement>('#health')!;
-  void (async () => {
-    try {
-      const response = await fetch('/health');
-      health.classList.add(response.ok ? 'is-up' : 'is-down');
-      health.innerHTML = `<span class="health-dot"></span> ${response.ok ? 'Operational' : 'Degraded'}`;
-    } catch {
-      health.classList.add('is-down');
-      health.innerHTML = '<span class="health-dot"></span> Unreachable';
-    }
-  })();
   return { shell, main: shell.querySelector<HTMLElement>('#main')! };
 }
 
@@ -663,22 +640,6 @@ function renderDocs(): HTMLElement {
 
   const root = el(`
     <div class="docs">
-      <header class="docs-topbar">
-        <a class="brand" href="/docs" aria-label="Pont documentation home">
-          <span class="brand-tile">${brandMark(24)}</span>
-          <span class="brand-text"><strong>Pont</strong><span>Documentation</span></span>
-        </a>
-        <nav class="docs-topnav" aria-label="Documentation">
-          <a class="active" href="/docs">Documentation</a>
-          <a href="/#/endpoints">Endpoints</a>
-          <a href="/#/overview">Console</a>
-        </nav>
-        <span class="docs-base-chip mono" title="API base URL">
-          ${esc(base)}
-          <button type="button" class="docs-copy docs-copy-text" data-copy-value="${esc(base)}" aria-label="Copy base URL">${icon('copy', 13)}</button>
-        </span>
-      </header>
-
       <div class="docs-layout">
         <aside class="docs-side">
           <div class="input-wrap small">
