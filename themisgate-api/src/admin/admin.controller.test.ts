@@ -144,6 +144,8 @@ describe('admin API', () => {
     const userLimits = controller.setUserLimits(req, 'member', { maxInputTokens: 1000, maxRequests: 5 });
     expect(userLimits.limits).toMatchObject({ maxInputTokens: 1000, maxRequests: 5, maxOutputTokens: null });
     expect(controller.userLimits(req, 'member').limits.maxInputTokens).toBe(1000);
+    expect(controller.listUsers(req).users.find((row) => row.username === 'member')?.limits.maxInputTokens).toBe(1000);
+    expect(controller.listUsers(req).users.find((row) => row.username === 'member')?.usage.requests).toBe(0);
     expect(() => controller.setUserLimits(req, 'member', { maxInputTokens: -1 })).toThrow(/non-negative/);
 
     const groupLimits = controller.setGroupLimits(req, 'dev-team', { maxImageProcessingRequests: 0 });

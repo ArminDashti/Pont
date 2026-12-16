@@ -59,6 +59,8 @@ interface UserRow {
   enabled: boolean;
   admin: boolean;
   groups?: Array<{ id: string; name: string }>;
+  limits?: UsageLimits;
+  usage?: UsageTotals;
 }
 
 interface GroupRow {
@@ -186,6 +188,7 @@ const ICON_PATHS: Record<string, string> = {
   key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="m21 3-9.5 9.5"/><path d="m15.5 8.5 3 3"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   chevron: '<path d="m9 18 6-6-6-6"/>',
+  arrowLeft: '<path d="m12 19-7-7 7-7"/><path d="M19 12H5"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
   trash: '<path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="m19 6-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/>',
   mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
@@ -592,7 +595,10 @@ async function render(): Promise<void> {
     if (path === '/overview') content = await renderOverview();
     else if (path === '/endpoints') content = await renderEndpoints();
     else if (path === '/providers') content = await renderProviders();
-    else if (path === '/users') content = await renderUsers();
+    else if (path === '/users') {
+      const manageUsername = queryParam('username');
+      content = manageUsername ? await renderManageUser(manageUsername) : await renderUsers();
+    }
     else if (path === '/groups') content = await renderGroups();
     else content = await renderLogs(queryParam('username'));
     if (seq !== renderSeq) return;
@@ -815,7 +821,7 @@ function renderDocs(): HTMLElement {
               <ul>
                 <li>Upstream account administration (<code>/credits</code>, <code>/key(s)</code>, guardrails, BYOK, workspaces, batches, files) is deliberately not exposed — the gateway holds the admin's upstream credentials.</li>
                 <li>Image, video and audio generation endpoints are not covered yet.</li>
-                <li>Admins can cap each user and group on lifetime input tokens, output tokens, input/output cache tokens, total requests, image-generation requests and image-processing requests (Users / Groups pages). An exhausted cap rejects matching requests with <code>429</code> in your API skin; image caps only gate requests that actually generate or send images.</li>
+                <li>Admins can cap each user and group on lifetime input tokens, output tokens, input/output cache tokens, total requests, image-generation requests and image-processing requests (Users / Groups pages). An exhausted cap rejects matching requests with <code>429</code> in your API skin; image caps only gate requests that actually generate or send images. The Overview page monitors every capped counter against its limit.</li>
                 <li><code>/messages/count_tokens</code> only works for Messages-native OpenCode Go models.</li>
               </ul>
             </div>
@@ -906,17 +912,28 @@ const result = await client.chat.completions.create({
 /* ------------------------------------------------------------------ overview */
 
 async function renderOverview(): Promise<HTMLElement> {
-  const [overview, keys, logs, models] = await Promise.all([
+  const [overview, keys, logs, models, usersPayload, groupsPayload] = await Promise.all([
     adminFetch('/overview').then((r) => readJson<OverviewData>(r)),
     adminFetch('/provider-keys').then((r) => readJson<KeyStatus[]>(r)),
     adminFetch('/logs?limit=8').then((r) => readJson<{ total: number; items: LogRow[] }>(r)),
     adminFetch('/models').then((r) => readJson<{ rows: ModelRow[] }>(r)),
+    adminFetch('/users').then((r) => readJson<{ users: UserRow[] }>(r)),
+    adminFetch('/groups').then((r) => readJson<{ groups: GroupRow[] }>(r)),
   ]);
   const data = overview ?? { users: 0, requests: 0, providersWithKeys: 0 };
   const keyRows = keys ?? [];
   const connected = keyRows.filter((key) => key.source !== 'none').length;
   const rows = logs?.items ?? [];
   const modelCount = models?.rows.length ?? 0;
+  const monitored: Array<CappedCounter & { scope: string; name: string }> = [
+    ...(usersPayload?.users ?? []).flatMap((user) =>
+      cappedCounters(user.limits, user.usage).map((counter) => ({ ...counter, scope: 'User', name: user.username })),
+    ),
+    ...(groupsPayload?.groups ?? []).flatMap((group) =>
+      cappedCounters(group.limits, group.usage).map((counter) => ({ ...counter, scope: 'Group', name: group.name })),
+    ),
+  ].sort((a, b) => b.ratio - a.ratio);
+  const atRisk = monitored.filter((counter) => counter.ratio >= 0.8).length;
 
   const stats = [
     { label: 'Requests', value: fmtNum(data.requests), hint: 'all time', icon: 'logs' },
@@ -998,6 +1015,34 @@ async function renderOverview(): Promise<HTMLElement> {
           </section>
         </div>
       </div>
+
+      <section class="panel">
+        <div class="panel-head">
+          <div><h2>Usage limits</h2><p>${monitored.length ? `${monitored.length} capped counter${monitored.length === 1 ? '' : 's'}${atRisk ? ` · <span class="pill ${monitored.some((c) => c.ratio >= 1) ? 'bad' : 'warn'}">${atRisk} at or near limit</span>` : ''}` : 'Live usage against every user and group cap'}</p></div>
+          <a class="text-link" href="#/users">Users ${icon('chevron', 14)}</a>
+        </div>
+        ${
+          monitored.length
+            ? `<div class="table-wrap"><table class="data-table monitor-table">
+                <thead><tr><th>Scope</th><th>Counter</th><th class="num">Used</th><th class="num">Limit</th><th>Utilization</th><th>Status</th></tr></thead>
+                <tbody>
+                  ${monitored
+                    .map(
+                      (counter) => `<tr>
+                      <td><span class="dim">${esc(counter.scope)}</span> ${esc(counter.name)}</td>
+                      <td>${esc(counter.label)}</td>
+                      <td class="num mono">${fmtNum(counter.used)}</td>
+                      <td class="num mono">${fmtNum(counter.limit)}</td>
+                      <td><span class="usage-bar"><span class="${counter.ratio >= 1 ? 'bad' : counter.ratio >= 0.8 ? 'warn' : ''}" style="width:${Math.min(100, Math.round(counter.ratio * 100))}%"></span></span></td>
+                      <td>${counter.ratio >= 1 ? '<span class="pill bad">Limit reached</span>' : counter.ratio >= 0.8 ? '<span class="pill warn">Near limit</span>' : `<span class="dim">${Math.round(counter.ratio * 100)}%</span>`}</td>
+                    </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table></div>`
+            : emptyState('No limits set', 'Caps on tokens, requests and image usage can be set per user or group from the Users and Groups pages.', 'gauge')
+        }
+      </section>
     </div>
   `);
 }
@@ -1278,6 +1323,35 @@ const LIMIT_FIELDS: Array<{ key: keyof UsageLimits; label: string; usageKey: key
   { key: 'maxImageProcessingRequests', label: 'Max image processing requests', usageKey: 'imageProcessingRequests', short: 'img in' },
 ];
 
+interface CappedCounter {
+  label: string;
+  used: number;
+  limit: number;
+  ratio: number;
+}
+
+function cappedCounters(limits: UsageLimits | undefined, usage: UsageTotals | undefined): CappedCounter[] {
+  if (!limits || !usage) return [];
+  return LIMIT_FIELDS.filter((field) => limits[field.key] !== null).map((field) => {
+    const limit = limits[field.key] as number;
+    const used = usage[field.usageKey];
+    return { label: field.label.replace(/^Max /, ''), used, limit, ratio: limit === 0 ? 1 : used / limit };
+  });
+}
+
+/** Worst-cap status for a pill: reached (>=100%) beats near (>=80%). */
+function limitStatus(limits: UsageLimits | undefined, usage: UsageTotals | undefined): { label: string; tone: 'warn' | 'bad' } | undefined {
+  const counters = cappedCounters(limits, usage);
+  if (counters.some((counter) => counter.ratio >= 1)) return { label: 'Limit reached', tone: 'bad' };
+  if (counters.some((counter) => counter.ratio >= 0.8)) return { label: 'Near limit', tone: 'warn' };
+  return undefined;
+}
+
+function limitStatusPill(limits: UsageLimits | undefined, usage: UsageTotals | undefined): string {
+  const status = limitStatus(limits, usage);
+  return status ? `<span class="pill ${status.tone} cell-sub">${status.label}</span>` : '';
+}
+
 function limitsSummary(limits: UsageLimits | undefined): string {
   if (!limits) return 'Unlimited';
   const parts = LIMIT_FIELDS.filter((field) => limits[field.key] !== null).map(
@@ -1394,15 +1468,16 @@ async function renderUsers(): Promise<HTMLElement> {
                         </div>
                       </td>
                       <td class="num mono">${fmtNum(user.calls)}</td>
-                      <td class="num mono">${esc(tokens(user.promptTokens + user.completionTokens, 0))}</td>
+                      <td class="num mono">${esc(tokens(user.promptTokens + user.completionTokens, user.usage ? user.usage.inputCacheTokens + user.usage.outputCacheTokens : 0))}${user.usage && (user.usage.imageGenerationRequests || user.usage.imageProcessingRequests) ? `<span class="dim cell-sub">${fmtNum(user.usage.imageGenerationRequests)} img gen · ${fmtNum(user.usage.imageProcessingRequests)} img in</span>` : ''}</td>
                       <td>
                         <label class="switch" title="${user.enabled ? 'Enabled' : 'Disabled'}">
                           <input type="checkbox" class="switch-input" data-toggle="${esc(user.username)}" ${user.enabled ? 'checked' : ''} ${user.username === session?.username ? 'disabled' : ''} />
                           <span class="switch-track"></span>
                         </label>
+                        ${limitStatusPill(user.limits, user.usage)}
                       </td>
                       <td class="right">
-                        <button type="button" class="btn btn-secondary btn-sm" data-manage="${esc(user.username)}">Manage ${icon('chevron', 13)}</button>
+                        <a class="btn btn-secondary btn-sm" href="#/users?username=${encodeURIComponent(user.username)}">Manage ${icon('chevron', 13)}</a>
                       </td>
                     </tr>`,
                     )
@@ -1432,13 +1507,6 @@ async function renderUsers(): Promise<HTMLElement> {
         }
         toast(input.checked ? 'User enabled' : 'User disabled');
       })();
-    });
-  });
-
-  wrap.querySelectorAll<HTMLButtonElement>('[data-manage]').forEach((button) => {
-    button.addEventListener('click', () => {
-      const user = users.find((row) => row.username === button.dataset.manage);
-      if (user) void openManageUser(user);
     });
   });
 
@@ -1523,23 +1591,26 @@ function openAddUser(): void {
   });
 }
 
-async function openManageUser(user: UserRow): Promise<void> {
-  const isSelf = user.username === session?.username;
-  const displayName = user.fullName || user.username;
-  const modal = openModal({
-    title: displayName,
-    subtitle: user.email || user.username,
-    wide: true,
-  });
-  modal.body.innerHTML = `<div class="loading-page compact"><span class="spinner"></span></div>`;
-
-  const [catalogPayload, grantsPayload, limitsPayload] = await Promise.all([
+async function renderManageUser(targetUsername: string): Promise<HTMLElement> {
+  const [usersPayload, catalogPayload, grantsPayload, limitsPayload] = await Promise.all([
+    adminFetch('/users').then((r) => readJson<{ users: UserRow[] }>(r)),
     adminFetch('/models').then((r) => readJson<{ rows: ModelRow[] }>(r)),
-    adminFetch(`/users/${encodeURIComponent(user.username)}/models`).then((r) =>
+    adminFetch(`/users/${encodeURIComponent(targetUsername)}/models`).then((r) =>
       readJson<{ modelIds: string[]; customized: boolean; groupModelIds?: string[] }>(r),
     ),
-    adminFetch(`/users/${encodeURIComponent(user.username)}/limits`).then((r) => readJson<LimitsPayload>(r)),
+    adminFetch(`/users/${encodeURIComponent(targetUsername)}/limits`).then((r) => readJson<LimitsPayload>(r)),
   ]);
+  const user = (usersPayload?.users ?? []).find((row) => row.username === targetUsername);
+  if (!user) {
+    return el(`
+      <div class="page">
+        <a class="text-link" href="#/users">${icon('arrowLeft', 14)} All users</a>
+        <section class="panel">${emptyState('User not found', `No account named "${targetUsername}" exists. It may have been deleted.`, 'users')}</section>
+      </div>`);
+  }
+  const isSelf = user.username === session?.username;
+  const displayName = user.fullName || user.username;
+  document.title = `ThemisGate · ${displayName}`;
   const catalog = catalogPayload?.rows ?? [];
   const customized = grantsPayload?.customized ?? false;
   const groupModelIds = grantsPayload?.groupModelIds ?? [];
@@ -1553,8 +1624,14 @@ async function openManageUser(user: UserRow): Promise<void> {
     grouped.set(row.provider, list);
   }
 
-  modal.body.innerHTML = `
-    <div class="manage">
+  const wrap = el(`
+    <div class="page">
+      <a class="text-link" href="#/users">${icon('arrowLeft', 14)} All users</a>
+      <section class="panel">
+        <div class="panel-head">
+          <div><h2>${esc(displayName)}${user.admin ? '<span class="mini-tag">Admin</span>' : ''}</h2><p>${esc(user.email || user.username)}</p></div>
+        </div>
+        <div class="manage">
       <section class="manage-section">
         <div class="manage-head"><h3>Profile</h3><p>Name, sign-in email and username.</p></div>
         <div class="form-grid">
@@ -1617,10 +1694,12 @@ async function openManageUser(user: UserRow): Promise<void> {
         <div><h3>Delete account</h3><p>${isSelf ? 'You cannot delete the account you are signed in with.' : 'Removes the user, their key and model grants. This cannot be undone.'}</p></div>
         <button type="button" class="btn btn-danger btn-sm" id="delete-user" ${isSelf ? 'disabled' : ''}>${icon('trash', 14)} Delete user</button>
       </section>
+        </div>
+      </section>
     </div>
-  `;
+  `);
 
-  const body = modal.body;
+  const body = wrap;
   body.querySelector('#save-profile')?.addEventListener('click', () => {
     void (async () => {
       const fullName = body.querySelector<HTMLInputElement>('#m-full')!.value.trim();
@@ -1638,8 +1717,11 @@ async function openManageUser(user: UserRow): Promise<void> {
         session = { ...session, fullName, email, username };
       }
       toast('Profile updated');
-      modal.close();
-      await render();
+      if (username !== user.username) {
+        location.hash = `#/users?username=${encodeURIComponent(username)}`;
+      } else {
+        await render();
+      }
     })();
   });
 
@@ -1746,10 +1828,11 @@ async function openManageUser(user: UserRow): Promise<void> {
         return;
       }
       toast('User deleted');
-      modal.close();
-      await render();
+      location.hash = '#/users';
     })();
   });
+
+  return wrap;
 }
 
 /* --------------------------------------------------------------------- groups */
@@ -1821,7 +1904,7 @@ async function renderGroups(): Promise<HTMLElement> {
                       </td>
                       <td>${group.usernames.length ? esc(group.usernames.slice(0, 3).map(memberLabel).join(', ')) : '<span class="dim">No members</span>'}${group.usernames.length > 3 ? `<span class="dim"> +${group.usernames.length - 3}</span>` : ''}</td>
                       <td>${group.modelIds.length ? `<span class="mono">${group.modelIds.length} model${group.modelIds.length === 1 ? '' : 's'}</span>` : '<span class="dim">None</span>'}</td>
-                      <td><span class="mono">${esc(limitsSummary(group.limits))}</span></td>
+                      <td><span class="mono">${esc(limitsSummary(group.limits))}</span>${group.usage ? `<span class="dim cell-sub">${fmtNum(group.usage.requests)} req · ${esc(tokens(group.usage.inputTokens + group.usage.outputTokens, group.usage.inputCacheTokens + group.usage.outputCacheTokens))} used</span>` : ''}${limitStatusPill(group.limits, group.usage)}</td>
                       <td class="right">
                         <button type="button" class="btn btn-secondary btn-sm" data-manage-group="${esc(group.id)}">Manage ${icon('chevron', 13)}</button>
                       </td>
