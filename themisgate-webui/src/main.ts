@@ -167,18 +167,10 @@ function icon(name: string, size = 18): string {
 
 /** Compact bridge mark derived from the ThemisGate logo. */
 function brandMark(size = 24): string {
-  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id="themisgate-mark" x1="6" y1="30" x2="34" y2="10" gradientUnits="userSpaceOnUse">
-        <stop stop-color="#7f9bff"/><stop offset="1" stop-color="#b98cff"/>
-      </linearGradient>
-    </defs>
-    <path d="M4.5 30.5C4.5 20.8 11.4 13 20 13s15.5 7.8 15.5 17.5" stroke="url(#themisgate-mark)" stroke-width="2.6" stroke-linecap="round"/>
-    <path d="M2.5 30.5h35" stroke="url(#themisgate-mark)" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>
-    <path d="M12 30.5c0-5.4 3.6-9.5 8-9.5s8 4.1 8 9.5" stroke="url(#themisgate-mark)" stroke-width="1.5" stroke-linecap="round" opacity=".55"/>
-    <circle cx="20" cy="17.2" r="1.7" fill="#c7d3ff"/>
-    <circle cx="10.6" cy="24.4" r="1.3" fill="#c7d3ff" opacity=".8"/>
-    <circle cx="29.4" cy="24.4" r="1.3" fill="#c7d3ff" opacity=".8"/>
+  return `<svg width="${size}" height="${size}" viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
+    <path d="M4.5 30.5C4.5 20.8 11.4 13 20 13s15.5 7.8 15.5 17.5" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M2.5 30.5h35" stroke-width="2.2" stroke-linecap="round" opacity=".7"/>
+    <path d="M12 30.5c0-5.4 3.6-9.5 8-9.5s8 4.1 8 9.5" stroke-width="1.5" stroke-linecap="round" opacity=".5"/>
   </svg>`;
 }
 
