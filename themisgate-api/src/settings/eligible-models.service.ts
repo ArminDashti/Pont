@@ -3,6 +3,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { parseThemisGateModelId } from '../models/themisgate-model-id.js';
 import type { ProviderId } from '../providers/provider-definitions.js';
 import { SettingsRepository } from '../store/settings.repository.js';
+import { UserGroupsRepository } from '../store/user-groups.repository.js';
 import { UserModelsRepository } from '../store/user-models.repository.js';
 
 const STORAGE_KEY = 'eligible-models.enabled';
@@ -19,6 +20,7 @@ export class EligibleModelsService {
   constructor(
     private readonly settings: SettingsRepository,
     private readonly userModels: UserModelsRepository,
+    private readonly userGroups?: UserGroupsRepository,
   ) {}
 
   private explicitEnabled(): string[] | null {
@@ -42,15 +44,23 @@ export class EligibleModelsService {
     return explicit.includes(id);
   }
 
-  /** Gateway allowlist plus optional per-user grant list (unset user grant = all gateway-eligible). */
+  /**
+   * Gateway allowlist plus optional per-user grant list (unset user grant = all gateway-eligible).
+   * Group grants are additive: a model granted to any of the user's groups is allowed, but groups
+   * never narrow the direct grant (or the inherit-all default).
+   */
   isEnabledForUser(username: string, modelId: string): boolean {
     if (!this.isEnabled(modelId)) {
       return false;
     }
+    const id = modelId.trim();
+    if (this.userGroups?.listModelIdsForUser(username).includes(id)) {
+      return true;
+    }
     if (!this.userModels.hasAssignment(username)) {
       return true;
     }
-    return this.userModels.listModelIds(username).includes(modelId.trim());
+    return this.userModels.listModelIds(username).includes(id);
   }
 
   assertEligible(modelId: string | undefined): void {
@@ -108,13 +118,14 @@ export class EligibleModelsService {
 
   rowsForUserCatalog(username: string, catalog: Array<{ id: string; providerId: ProviderId }>): EligibleModelRow[] {
     const gatewayRows = this.rowsForCatalog(catalog);
+    const groupGranted = new Set(this.userGroups?.listModelIdsForUser(username) ?? []);
     if (!this.userModels.hasAssignment(username)) {
       return gatewayRows;
     }
     const granted = new Set(this.userModels.listModelIds(username));
     return gatewayRows.map((row) => ({
       ...row,
-      enabled: row.enabled && granted.has(row.id),
+      enabled: row.enabled && (granted.has(row.id) || groupGranted.has(row.id)),
     }));
   }
 

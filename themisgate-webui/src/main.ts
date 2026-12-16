@@ -10,7 +10,7 @@ const KEY_STORAGE = 'themisgate_gateway_key';
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
 type Method = 'GET' | 'POST';
-type Page = '/overview' | '/endpoints' | '/providers' | '/users' | '/logs' | '/docs';
+type Page = '/overview' | '/endpoints' | '/providers' | '/users' | '/groups' | '/logs' | '/docs';
 
 interface RouteDef {
   id: string;
@@ -58,6 +58,17 @@ interface UserRow {
   completionTokens: number;
   enabled: boolean;
   admin: boolean;
+  groups?: Array<{ id: string; name: string }>;
+}
+
+interface GroupRow {
+  id: string;
+  name: string;
+  description: string;
+  createdAt: string;
+  memberCount: number;
+  usernames: string[];
+  modelIds: string[];
 }
 
 interface LogRow {
@@ -127,6 +138,7 @@ const NAV: Array<{ path: Page; label: string; icon: string }> = [
   { path: '/endpoints', label: 'Endpoints', icon: 'endpoints' },
   { path: '/providers', label: 'Providers', icon: 'providers' },
   { path: '/users', label: 'Users', icon: 'users' },
+  { path: '/groups', label: 'Groups', icon: 'layers' },
   { path: '/logs', label: 'Logs', icon: 'logs' },
   { path: '/docs', label: 'Docs', icon: 'book' },
 ];
@@ -136,6 +148,7 @@ const ICON_PATHS: Record<string, string> = {
   endpoints: '<path d="m4 17 6-6-6-6"/><path d="M12 19h8"/>',
   providers: '<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  layers: '<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/>',
   logs: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
   book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>',
@@ -553,6 +566,7 @@ async function render(): Promise<void> {
     else if (path === '/endpoints') content = await renderEndpoints();
     else if (path === '/providers') content = await renderProviders();
     else if (path === '/users') content = await renderUsers();
+    else if (path === '/groups') content = await renderGroups();
     else content = await renderLogs(queryParam('username'));
     if (seq !== renderSeq) return;
     loading.replaceWith(content);
@@ -692,7 +706,7 @@ function renderDocs(): HTMLElement {
             <h2>Authentication</h2>
             <p>Send your gateway key as a bearer token. Anthropic-style clients may send <code>x-api-key</code> instead — ThemisGate accepts both. Console session tokens are rejected on the gateway.</p>
             ${docsCode('http', `Authorization: Bearer themisgate_sk_…\n# or, for Anthropic SDKs:\nx-api-key: themisgate_sk_…`)}
-            <p>Model access is per user: <code>GET /v1/models</code> only lists models an admin assigned to you, and calls to other models are rejected.</p>
+            <p>Model access is per user, plus any models granted to groups you belong to: <code>GET /v1/models</code> only lists models an admin assigned to you, and calls to other models are rejected.</p>
           </section>
 
           <section class="docs-section" id="models">
@@ -951,6 +965,7 @@ async function renderOverview(): Promise<HTMLElement> {
             <div class="panel-head"><div><h2>Quick actions</h2><p>Common admin tasks</p></div></div>
             <a class="quick-link" href="#/endpoints">${icon('bolt', 16)}<span>Send a test request</span>${icon('chevron', 14)}</a>
             <a class="quick-link" href="#/users">${icon('users', 16)}<span>Manage user access</span>${icon('chevron', 14)}</a>
+            <a class="quick-link" href="#/groups">${icon('layers', 16)}<span>Manage user groups</span>${icon('chevron', 14)}</a>
             <a class="quick-link" href="#/providers">${icon('key', 16)}<span>Update provider keys</span>${icon('chevron', 14)}</a>
           </section>
         </div>
@@ -1249,6 +1264,7 @@ async function renderUsers(): Promise<HTMLElement> {
                           <div class="user-cell-text">
                             <strong>${esc(user.fullName || user.username)}${user.admin ? '<span class="mini-tag">Admin</span>' : ''}</strong>
                             <span>${esc(user.email || user.username)}</span>
+                            ${(user.groups?.length ?? 0) > 0 ? `<span class="group-tags">${(user.groups ?? []).map((group) => `<span class="group-tag">${esc(group.name)}</span>`).join('')}</span>` : ''}
                           </div>
                         </div>
                       </td>
@@ -1395,11 +1411,12 @@ async function openManageUser(user: UserRow): Promise<void> {
   const [catalogPayload, grantsPayload] = await Promise.all([
     adminFetch('/models').then((r) => readJson<{ rows: ModelRow[] }>(r)),
     adminFetch(`/users/${encodeURIComponent(user.username)}/models`).then((r) =>
-      readJson<{ modelIds: string[]; customized: boolean }>(r),
+      readJson<{ modelIds: string[]; customized: boolean; groupModelIds?: string[] }>(r),
     ),
   ]);
   const catalog = catalogPayload?.rows ?? [];
   const customized = grantsPayload?.customized ?? false;
+  const groupModelIds = grantsPayload?.groupModelIds ?? [];
   const grants = new Set(
     customized ? grantsPayload?.modelIds ?? [] : catalog.map((row) => row.model),
   );
@@ -1422,6 +1439,11 @@ async function openManageUser(user: UserRow): Promise<void> {
         <div class="manage-actions"><button type="button" class="btn btn-primary btn-sm" id="save-profile">Save profile</button></div>
       </section>
 
+      <section class="manage-section">
+        <div class="manage-head"><h3>Groups</h3><p>Membership is managed on the Groups page. Models granted to these groups are added on top of this user's own access.</p></div>
+        ${(user.groups?.length ?? 0) > 0 ? `<div class="group-tags">${(user.groups ?? []).map((group) => `<span class="group-tag">${esc(group.name)}</span>`).join('')}</div>` : '<span class="dim">No groups</span>'}
+      </section>
+
       <section class="manage-section manage-row">
         <div><h3>Access</h3><p>${user.enabled ? 'This account can call the gateway.' : 'Sign-in and gateway calls are blocked.'}</p></div>
         <label class="switch"><input type="checkbox" class="switch-input" id="m-enabled" ${user.enabled ? 'checked' : ''} ${isSelf ? 'disabled' : ''} /><span class="switch-track"></span></label>
@@ -1433,7 +1455,7 @@ async function openManageUser(user: UserRow): Promise<void> {
       </section>
 
       <section class="manage-section">
-        <div class="manage-head"><h3>Model access</h3><p>${customized ? 'Custom allowlist for this account.' : 'Inheriting every eligible model. Unchecking models creates a custom allowlist.'}</p></div>
+        <div class="manage-head"><h3>Model access</h3><p>${customized ? 'Custom allowlist for this account.' : 'Inheriting every eligible model. Unchecking models creates a custom allowlist.'}${groupModelIds.length ? ` Also granted via groups: <span class="mono">${esc(groupModelIds.join(', '))}</span>.` : ''}</p></div>
         ${
           catalog.length
             ? `<div class="model-grid">${[...grouped.entries()]
@@ -1592,6 +1614,250 @@ async function openManageUser(user: UserRow): Promise<void> {
         return;
       }
       toast('User deleted');
+      modal.close();
+      await render();
+    })();
+  });
+}
+
+/* --------------------------------------------------------------------- groups */
+
+function modelGroupsHtml(catalog: ModelRow[], checked: Set<string>): string {
+  const grouped = new Map<string, ModelRow[]>();
+  for (const row of catalog) {
+    const list = grouped.get(row.provider) ?? [];
+    list.push(row);
+    grouped.set(row.provider, list);
+  }
+  return `<div class="model-grid">${[...grouped.entries()]
+    .map(
+      ([provider, rows]) => `<div class="model-group">
+        <span class="provider-chip ${providerClass(provider)}">${esc(provider)}</span>
+        <div class="model-list">
+          ${rows
+            .map(
+              (row) => `<label class="check"><input type="checkbox" value="${esc(row.model)}" ${checked.has(row.model) ? 'checked' : ''} /><span>${esc(row.model)}</span></label>`,
+            )
+            .join('')}
+        </div>
+      </div>`,
+    )
+    .join('')}</div>`;
+}
+
+function memberChecklistHtml(users: UserRow[], checked: Set<string>): string {
+  if (!users.length) return '<span class="dim">No users yet.</span>';
+  return `<div class="model-list">${users
+    .map(
+      (user) => `<label class="check"><input type="checkbox" value="${esc(user.username)}" ${checked.has(user.username) ? 'checked' : ''} /><span>${esc(user.fullName || user.username)} <span class="dim">(${esc(user.username)})</span></span></label>`,
+    )
+    .join('')}</div>`;
+}
+
+async function renderGroups(): Promise<HTMLElement> {
+  const [groupsPayload, usersPayload, modelsPayload] = await Promise.all([
+    adminFetch('/groups').then((r) => readJson<{ groups: GroupRow[] }>(r)),
+    adminFetch('/users').then((r) => readJson<{ users: UserRow[] }>(r)),
+    adminFetch('/models').then((r) => readJson<{ rows: ModelRow[] }>(r)),
+  ]);
+  const groups = groupsPayload?.groups ?? [];
+  const users = usersPayload?.users ?? [];
+  const catalog = modelsPayload?.rows ?? [];
+  const userByUsername = new Map(users.map((user) => [user.username, user]));
+  const memberLabel = (username: string) => userByUsername.get(username)?.fullName || username;
+
+  const wrap = el(`
+    <div class="page">
+      <div class="page-toolbar">
+        <span class="chip">${icon('layers', 15)} ${groups.length} ${groups.length === 1 ? 'group' : 'groups'}</span>
+        <button type="button" class="btn btn-primary" id="add-group">${icon('plus', 15)} Add group</button>
+      </div>
+      <section class="panel panel-flush">
+        ${
+          groups.length
+            ? `<div class="table-wrap"><table class="data-table groups-table">
+                <thead><tr><th>Group</th><th>Members</th><th>Model grants</th><th class="right">Actions</th></tr></thead>
+                <tbody>
+                  ${groups
+                    .map(
+                      (group) => `<tr>
+                      <td>
+                        <div class="user-cell-text">
+                          <strong>${esc(group.name)}</strong>
+                          <span>${esc(group.description || group.id)}</span>
+                        </div>
+                      </td>
+                      <td>${group.usernames.length ? esc(group.usernames.slice(0, 3).map(memberLabel).join(', ')) : '<span class="dim">No members</span>'}${group.usernames.length > 3 ? `<span class="dim"> +${group.usernames.length - 3}</span>` : ''}</td>
+                      <td>${group.modelIds.length ? `<span class="mono">${group.modelIds.length} model${group.modelIds.length === 1 ? '' : 's'}</span>` : '<span class="dim">None</span>'}</td>
+                      <td class="right">
+                        <button type="button" class="btn btn-secondary btn-sm" data-manage-group="${esc(group.id)}">Manage ${icon('chevron', 13)}</button>
+                      </td>
+                    </tr>`,
+                    )
+                    .join('')}
+                </tbody>
+              </table></div>`
+            : emptyState('No groups yet', 'Create a group to collect users and grant them models together.', 'layers')
+        }
+      </section>
+    </div>
+  `);
+
+  wrap.querySelector('#add-group')?.addEventListener('click', () => openAddGroup(users, catalog));
+  wrap.querySelectorAll<HTMLButtonElement>('[data-manage-group]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const group = groups.find((row) => row.id === button.dataset.manageGroup);
+      if (group) openManageGroup(group, users, catalog);
+    });
+  });
+  return wrap;
+}
+
+function openAddGroup(users: UserRow[], catalog: ModelRow[]): void {
+  const modal = openModal({ title: 'Add group', subtitle: 'Collect users and grant them models together.' });
+  modal.body.innerHTML = `
+    <form id="create-group" novalidate>
+      <div class="form-grid">
+        <div class="field"><label for="new-group-name">Name</label><input id="new-group-name" placeholder="Dev Team" autocomplete="off" /></div>
+        <div class="field"><label for="new-group-desc">Description</label><input id="new-group-desc" placeholder="Optional" autocomplete="off" /></div>
+      </div>
+      <label>Members</label>
+      <div id="new-group-members">${memberChecklistHtml(users, new Set())}</div>
+      <label>Model grants</label>
+      <div id="new-group-models">${catalog.length ? modelGroupsHtml(catalog, new Set()) : emptyState('No catalog models', 'Configure a provider key first.', 'bolt')}</div>
+      <p class="form-note">Group model grants are added on top of each member's own access.</p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-cancel>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="create-group-submit">Create group</button>
+      </div>
+    </form>
+  `;
+  modal.body.querySelector('[data-cancel]')?.addEventListener('click', modal.close);
+  const form = modal.body.querySelector<HTMLFormElement>('#create-group')!;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void (async () => {
+      const name = modal.body.querySelector<HTMLInputElement>('#new-group-name')!.value.trim();
+      const description = modal.body.querySelector<HTMLInputElement>('#new-group-desc')!.value.trim();
+      if (!name) {
+        toast('Group name is required', 'error');
+        return;
+      }
+      const submit = modal.body.querySelector<HTMLButtonElement>('#create-group-submit')!;
+      submit.disabled = true;
+      submit.textContent = 'Creating…';
+      const response = await adminFetch('/groups', {
+        method: 'POST',
+        body: JSON.stringify({
+          name,
+          description,
+          usernames: [...modal.body.querySelectorAll<HTMLInputElement>('#new-group-members input:checked')].map((input) => input.value),
+          modelIds: [...modal.body.querySelectorAll<HTMLInputElement>('#new-group-models input:checked')].map((input) => input.value),
+        }),
+      });
+      const body = await readJson<unknown>(response);
+      if (!response.ok) {
+        toast(apiMessage(body, 'Could not create group'), 'error');
+        submit.disabled = false;
+        submit.textContent = 'Create group';
+        return;
+      }
+      toast('Group created');
+      modal.close();
+      void render();
+    })();
+  });
+}
+
+function openManageGroup(group: GroupRow, users: UserRow[], catalog: ModelRow[]): void {
+  const modal = openModal({ title: group.name, subtitle: group.description || group.id, wide: true });
+  modal.body.innerHTML = `
+    <div class="manage">
+      <section class="manage-section">
+        <div class="manage-head"><h3>Profile</h3><p>Group name and description.</p></div>
+        <div class="form-grid">
+          <div class="field"><label for="g-name">Name</label><input id="g-name" value="${esc(group.name)}" /></div>
+          <div class="field"><label for="g-desc">Description</label><input id="g-desc" value="${esc(group.description)}" placeholder="Optional" /></div>
+        </div>
+        <div class="manage-actions"><button type="button" class="btn btn-primary btn-sm" id="save-group">Save profile</button></div>
+      </section>
+
+      <section class="manage-section">
+        <div class="manage-head"><h3>Members</h3><p>Users in this group${group.modelIds.length ? ` inherit its ${group.modelIds.length} model grant${group.modelIds.length === 1 ? '' : 's'}` : ''}.</p></div>
+        <div id="group-members">${memberChecklistHtml(users, new Set(group.usernames))}</div>
+        <div class="manage-actions"><button type="button" class="btn btn-primary btn-sm" id="save-members">Save members</button></div>
+      </section>
+
+      <section class="manage-section">
+        <div class="manage-head"><h3>Model grants</h3><p>Added on top of each member's own access; never removes models a member already has.</p></div>
+        ${catalog.length ? `<div id="group-models">${modelGroupsHtml(catalog, new Set(group.modelIds))}</div><div class="manage-actions"><button type="button" class="btn btn-primary btn-sm" id="save-group-models">Save model grants</button></div>` : emptyState('No catalog models', 'Configure a provider key first.', 'bolt')}
+      </section>
+
+      <section class="manage-section danger-zone">
+        <div><h3>Delete group</h3><p>Removes the group and its memberships and model grants. Users are not deleted.</p></div>
+        <button type="button" class="btn btn-danger btn-sm" id="delete-group">${icon('trash', 14)} Delete group</button>
+      </section>
+    </div>
+  `;
+
+  const body = modal.body;
+  body.querySelector('#save-group')?.addEventListener('click', () => {
+    void (async () => {
+      const name = body.querySelector<HTMLInputElement>('#g-name')!.value.trim();
+      const description = body.querySelector<HTMLInputElement>('#g-desc')!.value.trim();
+      const response = await adminFetch(`/groups/${encodeURIComponent(group.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name, description }),
+      });
+      if (!response.ok) {
+        toast(apiMessage(await readJson(response), 'Could not save group'), 'error');
+        return;
+      }
+      toast('Group updated');
+      modal.close();
+      await render();
+    })();
+  });
+
+  body.querySelector('#save-members')?.addEventListener('click', () => {
+    void (async () => {
+      const usernames = [...body.querySelectorAll<HTMLInputElement>('#group-members input:checked')].map((input) => input.value);
+      const response = await adminFetch(`/groups/${encodeURIComponent(group.id)}/members`, {
+        method: 'PUT',
+        body: JSON.stringify({ usernames }),
+      });
+      if (!response.ok) {
+        toast(apiMessage(await readJson(response), 'Could not save members'), 'error');
+        return;
+      }
+      toast(`${usernames.length} member${usernames.length === 1 ? '' : 's'} saved`);
+    })();
+  });
+
+  body.querySelector('#save-group-models')?.addEventListener('click', () => {
+    void (async () => {
+      const modelIds = [...body.querySelectorAll<HTMLInputElement>('#group-models input:checked')].map((input) => input.value);
+      const response = await adminFetch(`/groups/${encodeURIComponent(group.id)}/models`, {
+        method: 'PUT',
+        body: JSON.stringify({ modelIds }),
+      });
+      if (!response.ok) {
+        toast(apiMessage(await readJson(response), 'Could not save model grants'), 'error');
+        return;
+      }
+      toast(`${modelIds.length} model grant${modelIds.length === 1 ? '' : 's'} saved`);
+    })();
+  });
+
+  body.querySelector('#delete-group')?.addEventListener('click', () => {
+    void (async () => {
+      if (!window.confirm(`Delete ${group.name}? Members keep their own access.`)) return;
+      const response = await adminFetch(`/groups/${encodeURIComponent(group.id)}`, { method: 'DELETE' });
+      if (!response.ok) {
+        toast(apiMessage(await readJson(response), 'Could not delete group'), 'error');
+        return;
+      }
+      toast('Group deleted');
       modal.close();
       await render();
     })();

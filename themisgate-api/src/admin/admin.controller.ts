@@ -22,6 +22,7 @@ import { type ThemisGateConfig, themisgateConfigKey } from '../config/themisgate
 import { upstreamAuthHeaders } from '../providers/provider-auth.js';
 import { ProviderRegistry } from '../providers/provider-registry.service.js';
 import { ProviderKeysService } from '../settings/provider-keys.service.js';
+import { type UserGroupDetail, UserGroupsService } from '../settings/user-groups.service.js';
 import { UsersService } from '../settings/users.service.js';
 import { RequestLogRepository } from '../store/request-log.repository.js';
 import { UserModelsRepository } from '../store/user-models.repository.js';
@@ -40,6 +41,7 @@ export class AdminController {
     private readonly providerKeys: ProviderKeysService,
     private readonly registry: ProviderRegistry,
     private readonly configService: ConfigService,
+    private readonly userGroups: UserGroupsService,
   ) {}
 
   @Post('login')
@@ -243,6 +245,7 @@ export class AdminController {
       completionTokens: number;
       enabled: boolean;
       admin: boolean;
+      groups: Array<{ id: string; name: string }>;
     }>;
   } {
     this.requireAdmin(req);
@@ -259,6 +262,7 @@ export class AdminController {
           completionTokens: stats?.completionTokens ?? 0,
           enabled: user.enabled,
           admin: user.admin,
+          groups: this.userGroups.listForUser(user.username).map((group) => ({ id: group.id, name: group.name })),
         };
       }),
     };
@@ -355,7 +359,7 @@ export class AdminController {
   userModelsList(
     @Req() req: Request,
     @Param('username') username: string,
-  ): { modelIds: string[]; customized: boolean } {
+  ): { modelIds: string[]; customized: boolean; groupModelIds: string[] } {
     this.requireAdmin(req);
     if (!this.users.find(username)) {
       throw new BadRequestException(`Unknown user "${username}"`);
@@ -363,6 +367,7 @@ export class AdminController {
     return {
       modelIds: this.userModels.listModelIds(username),
       customized: this.userModels.hasAssignment(username),
+      groupModelIds: this.userGroups.modelIdsForUser(username),
     };
   }
 
@@ -380,6 +385,55 @@ export class AdminController {
       throw new BadRequestException('"modelIds" must be a string array');
     }
     return { modelIds: this.userModels.setModelIds(username, body.modelIds) };
+  }
+
+  @Get('groups')
+  listGroups(@Req() req: Request): { groups: UserGroupDetail[] } {
+    this.requireAdmin(req);
+    return { groups: this.userGroups.list() };
+  }
+
+  @Post('groups')
+  createGroup(@Req() req: Request, @Body() body: Record<string, unknown>): UserGroupDetail {
+    this.requireAdmin(req);
+    return this.userGroups.create(body);
+  }
+
+  @Patch('groups/:id')
+  updateGroup(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ): UserGroupDetail {
+    this.requireAdmin(req);
+    return this.userGroups.update(id, body);
+  }
+
+  @Delete('groups/:id')
+  removeGroup(@Req() req: Request, @Param('id') id: string): { ok: true } {
+    this.requireAdmin(req);
+    this.userGroups.delete(id);
+    return { ok: true };
+  }
+
+  @Put('groups/:id/members')
+  setGroupMembers(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ): UserGroupDetail {
+    this.requireAdmin(req);
+    return this.userGroups.setMembers(id, body);
+  }
+
+  @Put('groups/:id/models')
+  setGroupModels(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ): UserGroupDetail {
+    this.requireAdmin(req);
+    return this.userGroups.setModels(id, body);
   }
 
   private requireAdmin(req: Request): string {

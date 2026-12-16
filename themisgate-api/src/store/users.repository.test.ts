@@ -51,6 +51,13 @@ describe('UsersRepository', () => {
       '',
     );
     const db = (repository as unknown as { database: GatewayDatabase }).database.db;
+    db.prepare('INSERT INTO user_groups (id, name, description, created_at) VALUES (?, ?, ?, ?)').run(
+      'team',
+      'Team',
+      '',
+      't',
+    );
+    db.prepare('INSERT INTO user_group_members (group_id, username) VALUES (?, ?)').run('team', 'old');
     db.prepare('INSERT INTO user_model_grants (username, model_id) VALUES (?, ?)').run('old', 'gpt');
     db.prepare(
       `INSERT INTO request_logs (created_at, app, title, username, provider_model, path, prompt_tokens, completion_tokens, total_tokens, duration_ms, status)
@@ -61,6 +68,9 @@ describe('UsersRepository', () => {
     expect(repository.findByUsername('new')).toMatchObject({ firstName: 'New', lastName: 'Person' });
     expect(
       (db.prepare('SELECT username FROM user_model_grants').get() as { username: string }).username,
+    ).toBe('new');
+    expect(
+      (db.prepare('SELECT username FROM user_group_members').get() as { username: string }).username,
     ).toBe('new');
     expect((db.prepare('SELECT username FROM request_logs').get() as { username: string }).username).toBe('new');
   });
