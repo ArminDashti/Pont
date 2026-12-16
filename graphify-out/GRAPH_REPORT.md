@@ -1,4 +1,4 @@
-# Graph Report - VersoGate  (2026-11-20)
+# Graph Report - ThemisGate  (2026-11-20)
 
 ## Corpus Check
 - 90 files · ~109,120 words
@@ -25,15 +25,15 @@
 - provider-proxy.service.test.ts
 - UsersService
 - compilerOptions
-- versogate-webui/src/main.ts
+- themisgate-webui/src/main.ts
 - opencode-go/package.json
 - compilerOptions
 - opencodeGo.ts
-- versogate-webui/package.json
+- themisgate-webui/package.json
 - app-config.service.ts
 - compilerOptions
-- VersoGate API
-- VersoGate
+- ThemisGate API
+- ThemisGate
 - scripts
 - exclude
 - nest-cli.json
@@ -56,15 +56,15 @@
 
 ## Surprising Connections (you probably didn't know these)
 - `CompletionRecord` --references--> `ProviderDefinition`  [EXTRACTED]
-  versogate-api/src/gateway/provider-proxy.service.ts → versogate-api/src/providers/provider-definitions.ts
+  themisgate-api/src/gateway/provider-proxy.service.ts → themisgate-api/src/providers/provider-definitions.ts
 - `usageBucketForApp()` --calls--> `normalizeClientApp()`  [EXTRACTED]
-  versogate-api/src/store/request-log.repository.ts → versogate-api/src/logging/request-meta.ts
-- `ParsedVersoGateModelId` --references--> `ProviderId`  [EXTRACTED]
-  versogate-api/src/models/versogate-model-id.ts → versogate-api/src/providers/provider-definitions.ts
+  themisgate-api/src/store/request-log.repository.ts → themisgate-api/src/logging/request-meta.ts
+- `ParsedThemisGateModelId` --references--> `ProviderId`  [EXTRACTED]
+  themisgate-api/src/models/themisgate-model-id.ts → themisgate-api/src/providers/provider-definitions.ts
 - `CatalogModelRow` --references--> `ProviderId`  [EXTRACTED]
-  versogate-api/src/models/upstream-model-catalog.ts → versogate-api/src/providers/provider-definitions.ts
+  themisgate-api/src/models/upstream-model-catalog.ts → themisgate-api/src/providers/provider-definitions.ts
 - `ProviderRegistry` --references--> `ProviderId`  [EXTRACTED]
-  versogate-api/src/providers/provider-registry.service.ts → versogate-api/src/providers/provider-definitions.ts
+  themisgate-api/src/providers/provider-registry.service.ts → themisgate-api/src/providers/provider-definitions.ts
 
 ## Import Cycles
 - None detected.
@@ -85,7 +85,7 @@ Nodes (42): DECODED_BODY_HEADERS, FORWARD_REQUEST_HEADERS, HOP_BY_HOP, ProviderP
 
 ### Community 3 - "upstream-model-catalog.ts"
 Cohesion: 0.06
-Nodes (48): encodeVersoGateModelId(), encodeVersoGateModelIdFromUpstream(), isFreeTierUpstreamSlug(), normalizeUpstreamSlugForVersoGate(), OPENROUTER_HYPHENATED_VENDORS, ParsedVersoGateModelId, parseVersoGateModelId(), versogatePrefixForProvider() (+40 more)
+Nodes (48): encodeThemisGateModelId(), encodeThemisGateModelIdFromUpstream(), isFreeTierUpstreamSlug(), normalizeUpstreamSlugForThemisGate(), OPENROUTER_HYPHENATED_VENDORS, ParsedThemisGateModelId, parseThemisGateModelId(), themisgatePrefixForProvider() (+40 more)
 
 ### Community 4 - "asObject"
 Cohesion: 0.13
@@ -107,7 +107,7 @@ Nodes (8): isJsonObject(), CreateUserResult, Injectable, UsersService, toRecord(
 Cohesion: 0.10
 Nodes (19): compilerOptions, allowSyntheticDefaultImports, baseUrl, declaration, emitDecoratorMetadata, esModuleInterop, experimentalDecorators, incremental (+11 more)
 
-### Community 15 - "versogate-webui/src/main.ts"
+### Community 15 - "themisgate-webui/src/main.ts"
 Cohesion: 0.14
 Nodes (28): adminFetch(), bindKey(), el(), esc(), keyField(), KeyStatus, meta(), Method (+20 more)
 
@@ -123,7 +123,7 @@ Nodes (15): compilerOptions, declaration, declarationMap, isolatedModules, modul
 Cohesion: 0.30
 Nodes (11): apiStyleForPath(), buildOpenCodeGoUpstreamUrl(), DEFAULT_OPENCODE_GO_INFERENCE_BASE, getOpenCodeGoApiStyle(), googleModels, isLegacyZenGoBase(), messagesModels, modelSlug() (+3 more)
 
-### Community 21 - "versogate-webui/package.json"
+### Community 21 - "themisgate-webui/package.json"
 Cohesion: 0.14
 Nodes (13): devDependencies, typescript, vite, typescript, name, private, scripts, build (+5 more)
 
@@ -135,13 +135,13 @@ Nodes (6): AppConfig, AppConfigService, MANAGED_APPS, ManagedApp, storageKey(), 
 Cohesion: 0.20
 Nodes (9): compilerOptions, module, moduleResolution, noEmit, skipLibCheck, strict, target, include (+1 more)
 
-### Community 25 - "VersoGate API"
+### Community 25 - "ThemisGate API"
 Cohesion: 0.33
-Nodes (5): Environment, VersoGate API, Routes, Scripts, Sessions
+Nodes (5): Environment, ThemisGate API, Routes, Scripts, Sessions
 
-### Community 27 - "VersoGate"
+### Community 27 - "ThemisGate"
 Cohesion: 0.25
-Nodes (6): OpenVPN configs (not committed), Client usage, Docker (local), Environment, Local development, VersoGate
+Nodes (6): OpenVPN configs (not committed), Client usage, Docker (local), Environment, Local development, ThemisGate
 
 ### Community 28 - "scripts"
 Cohesion: 0.17
@@ -157,7 +157,7 @@ Nodes (5): collection, compilerOptions, deleteOutDir, $schema, sourceRoot
 
 ### Community 35 - "ProviderRegistry"
 Cohesion: 0.08
-Nodes (24): clientAuthorization(), parseBearerToken(), secureEquals(), isVersoGateGatewayApiKey(), CompletionRecord, OPENCODE_GO, Injectable, UpstreamAuthService (+16 more)
+Nodes (24): clientAuthorization(), parseBearerToken(), secureEquals(), isThemisGateGatewayApiKey(), CompletionRecord, OPENCODE_GO, Injectable, UpstreamAuthService (+16 more)
 
 ### Community 37 - "request-log.repository.ts"
 Cohesion: 0.06

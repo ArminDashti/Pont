@@ -1,4 +1,4 @@
 packages:
   - packages/*
-  - versogate-api
-  - versogate-webui
+  - themisgate-api
+  - themisgate-webui

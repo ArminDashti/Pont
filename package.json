@@ -6,10 +6,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "pnpm --filter @versogate/api run build && VITE_VERSOGATE_API_BASE_URL=/api pnpm --filter @versogate/webui run build",
-    "start": "VERSOGATE_WEBUI_DIST=versogate-webui/dist node versogate-api/dist/main.js",
-    "dev:api": "pnpm --filter @versogate/api run dev",
-    "dev:webui": "pnpm --filter @versogate/webui run dev",
-    "test": "pnpm --filter @versogate/api run test"
+    "build": "pnpm --filter @themisgate/api run build && VITE_THEMISGATE_API_BASE_URL=/api pnpm --filter @themisgate/webui run build",
+    "start": "THEMISGATE_WEBUI_DIST=themisgate-webui/dist node themisgate-api/dist/main.js",
+    "dev:api": "pnpm --filter @themisgate/api run dev",
+    "dev:webui": "pnpm --filter @themisgate/webui run dev",
+    "test": "pnpm --filter @themisgate/api run test"
   }
 }

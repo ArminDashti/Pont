@@ -1,25 +1,25 @@
-name: versogate
+name: themisgate
 
 services:
   api:
     container_name: api
     build:
       context: .
-      dockerfile: versogate-api/Dockerfile
-    image: versogate-api:local
+      dockerfile: themisgate-api/Dockerfile
+    image: themisgate-api:local
     ports:
       - "9880:9880"
     environment:
-      VERSOGATE_OPENVPN_SKIP: "1"
-      VERSOGATE_PORT: "9880"
-      VERSOGATE_WEBUI_ORIGIN: "http://127.0.0.1:9881"
+      THEMISGATE_OPENVPN_SKIP: "1"
+      THEMISGATE_PORT: "9880"
+      THEMISGATE_WEBUI_ORIGIN: "http://127.0.0.1:9881"
       OPENROUTER_API_KEY: "${OPENROUTER_API_KEY:-}"
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       OPENCODE_GO_API_KEY: "${OPENCODE_GO_API_KEY:-}"
       OPENCODE_ZEN_API_KEY: "${OPENCODE_ZEN_API_KEY:-}"
     volumes:
-      - versogate-data:/data
-      - ./openvpn:/etc/openvpn/versogate:ro
+      - themisgate-data:/data
+      - ./openvpn:/etc/openvpn/themisgate:ro
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9880/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
@@ -31,8 +31,8 @@ services:
     container_name: webui
     build:
       context: .
-      dockerfile: versogate-webui/Dockerfile
-    image: versogate-webui:local
+      dockerfile: themisgate-webui/Dockerfile
+    image: themisgate-webui:local
     ports:
       - "9881:80"
     depends_on:
@@ -41,4 +41,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  versogate-data:
+  themisgate-data:
