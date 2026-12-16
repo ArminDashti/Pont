@@ -251,6 +251,8 @@ export class AdminController {
       enabled: boolean;
       admin: boolean;
       groups: Array<{ id: string; name: string }>;
+      limits: UsageLimits;
+      usage: UsageTotals;
     }>;
   } {
     this.requireAdmin(req);
@@ -268,6 +270,8 @@ export class AdminController {
           enabled: user.enabled,
           admin: user.admin,
           groups: this.userGroups.listForUser(user.username).map((group) => ({ id: group.id, name: group.name })),
+          limits: this.usageLimits.limitsForUser(user.username),
+          usage: this.usageLimits.usageForUser(user.username),
         };
       }),
     };
