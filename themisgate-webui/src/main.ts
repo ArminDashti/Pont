@@ -69,6 +69,33 @@ interface GroupRow {
   memberCount: number;
   usernames: string[];
   modelIds: string[];
+  limits?: UsageLimits;
+  usage?: UsageTotals;
+}
+
+interface UsageLimits {
+  maxInputTokens: number | null;
+  maxOutputTokens: number | null;
+  maxInputCacheTokens: number | null;
+  maxOutputCacheTokens: number | null;
+  maxRequests: number | null;
+  maxImageGenerationRequests: number | null;
+  maxImageProcessingRequests: number | null;
+}
+
+interface UsageTotals {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  inputCacheTokens: number;
+  outputCacheTokens: number;
+  imageGenerationRequests: number;
+  imageProcessingRequests: number;
+}
+
+interface LimitsPayload {
+  limits: UsageLimits;
+  usage: UsageTotals;
 }
 
 interface LogRow {
@@ -788,6 +815,7 @@ function renderDocs(): HTMLElement {
               <ul>
                 <li>Upstream account administration (<code>/credits</code>, <code>/key(s)</code>, guardrails, BYOK, workspaces, batches, files) is deliberately not exposed — the gateway holds the admin's upstream credentials.</li>
                 <li>Image, video and audio generation endpoints are not covered yet.</li>
+                <li>Admins can cap each user and group on lifetime input tokens, output tokens, input/output cache tokens, total requests, image-generation requests and image-processing requests (Users / Groups pages). An exhausted cap rejects matching requests with <code>429</code> in your API skin; image caps only gate requests that actually generate or send images.</li>
                 <li><code>/messages/count_tokens</code> only works for Messages-native OpenCode Go models.</li>
               </ul>
             </div>
@@ -1238,6 +1266,103 @@ async function renderProviders(): Promise<HTMLElement> {
   return wrap;
 }
 
+/* -------------------------------------------------------------------- limits */
+
+const LIMIT_FIELDS: Array<{ key: keyof UsageLimits; label: string; usageKey: keyof UsageTotals; short: string }> = [
+  { key: 'maxInputTokens', label: 'Max input tokens', usageKey: 'inputTokens', short: 'in' },
+  { key: 'maxOutputTokens', label: 'Max output tokens', usageKey: 'outputTokens', short: 'out' },
+  { key: 'maxInputCacheTokens', label: 'Max input cache tokens', usageKey: 'inputCacheTokens', short: 'in cache' },
+  { key: 'maxOutputCacheTokens', label: 'Max output cache tokens', usageKey: 'outputCacheTokens', short: 'out cache' },
+  { key: 'maxRequests', label: 'Max requests', usageKey: 'requests', short: 'req' },
+  { key: 'maxImageGenerationRequests', label: 'Max image generation requests', usageKey: 'imageGenerationRequests', short: 'img gen' },
+  { key: 'maxImageProcessingRequests', label: 'Max image processing requests', usageKey: 'imageProcessingRequests', short: 'img in' },
+];
+
+function limitsSummary(limits: UsageLimits | undefined): string {
+  if (!limits) return 'Unlimited';
+  const parts = LIMIT_FIELDS.filter((field) => limits[field.key] !== null).map(
+    (field) => `${tokens(limits[field.key] as number, 0)} ${field.short}`,
+  );
+  return parts.length ? parts.join(' · ') : 'Unlimited';
+}
+
+function limitsSectionHtml(prefix: string, payload: LimitsPayload, blurb: string): string {
+  return `
+  <section class="manage-section">
+    <div class="manage-head"><h3>Usage limits</h3><p>${esc(blurb)}</p></div>
+    <div class="form-grid">
+      ${LIMIT_FIELDS.map(
+        (field) => `<div class="field">
+          <label for="${prefix}-${field.key}">${esc(field.label)}</label>
+          <input id="${prefix}-${field.key}" type="number" min="0" step="1" inputmode="numeric" placeholder="Unlimited" value="${payload.limits[field.key] ?? ''}" />
+          <span class="dim">Used ${fmtNum(payload.usage[field.usageKey])}</span>
+        </div>`,
+      ).join('')}
+    </div>
+    <p class="form-note">Lifetime totals. Empty = unlimited, 0 blocks. The most restrictive of the user and group limits applies; exceeded caps return 429.</p>
+    <div class="manage-actions"><button type="button" class="btn btn-primary btn-sm" id="${prefix}-save-limits">Save limits</button></div>
+  </section>`;
+}
+
+function defaultLimitsPayload(payload?: Partial<LimitsPayload>): LimitsPayload {
+  const emptyTotals: UsageTotals = {
+    requests: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    inputCacheTokens: 0,
+    outputCacheTokens: 0,
+    imageGenerationRequests: 0,
+    imageProcessingRequests: 0,
+  };
+  const emptyLimits: UsageLimits = {
+    maxInputTokens: null,
+    maxOutputTokens: null,
+    maxInputCacheTokens: null,
+    maxOutputCacheTokens: null,
+    maxRequests: null,
+    maxImageGenerationRequests: null,
+    maxImageProcessingRequests: null,
+  };
+  return {
+    limits: { ...emptyLimits, ...(payload?.limits ?? {}) },
+    usage: { ...emptyTotals, ...(payload?.usage ?? {}) },
+  };
+}
+
+function readLimitsForm(root: HTMLElement, prefix: string): UsageLimits | undefined {
+  const limits: UsageLimits = {
+    maxInputTokens: null,
+    maxOutputTokens: null,
+    maxInputCacheTokens: null,
+    maxOutputCacheTokens: null,
+    maxRequests: null,
+    maxImageGenerationRequests: null,
+    maxImageProcessingRequests: null,
+  };
+  for (const field of LIMIT_FIELDS) {
+    const raw = root.querySelector<HTMLInputElement>(`#${prefix}-${field.key}`)?.value.trim() ?? '';
+    if (!raw) continue;
+    const value = Number(raw);
+    if (!Number.isInteger(value) || value < 0) {
+      toast(`"${field.label}" must be a non-negative whole number or empty`, 'error');
+      return undefined;
+    }
+    limits[field.key] = value;
+  }
+  return limits;
+}
+
+async function saveLimits(root: HTMLElement, prefix: string, path: string): Promise<void> {
+  const limits = readLimitsForm(root, prefix);
+  if (!limits) return;
+  const response = await adminFetch(path, { method: 'PUT', body: JSON.stringify(limits) });
+  if (!response.ok) {
+    toast(apiMessage(await readJson(response), 'Could not save limits'), 'error');
+    return;
+  }
+  toast('Usage limits saved');
+}
+
 /* --------------------------------------------------------------------- users */
 
 async function renderUsers(): Promise<HTMLElement> {
@@ -1408,11 +1533,12 @@ async function openManageUser(user: UserRow): Promise<void> {
   });
   modal.body.innerHTML = `<div class="loading-page compact"><span class="spinner"></span></div>`;
 
-  const [catalogPayload, grantsPayload] = await Promise.all([
+  const [catalogPayload, grantsPayload, limitsPayload] = await Promise.all([
     adminFetch('/models').then((r) => readJson<{ rows: ModelRow[] }>(r)),
     adminFetch(`/users/${encodeURIComponent(user.username)}/models`).then((r) =>
       readJson<{ modelIds: string[]; customized: boolean; groupModelIds?: string[] }>(r),
     ),
+    adminFetch(`/users/${encodeURIComponent(user.username)}/limits`).then((r) => readJson<LimitsPayload>(r)),
   ]);
   const catalog = catalogPayload?.rows ?? [];
   const customized = grantsPayload?.customized ?? false;
@@ -1448,6 +1574,8 @@ async function openManageUser(user: UserRow): Promise<void> {
         <div><h3>Access</h3><p>${user.enabled ? 'This account can call the gateway.' : 'Sign-in and gateway calls are blocked.'}</p></div>
         <label class="switch"><input type="checkbox" class="switch-input" id="m-enabled" ${user.enabled ? 'checked' : ''} ${isSelf ? 'disabled' : ''} /><span class="switch-track"></span></label>
       </section>
+
+      ${limitsSectionHtml('m', defaultLimitsPayload(limitsPayload), 'Caps on this account\u2019s lifetime input/output and cache tokens, requests, and image requests.')}
 
       <section class="manage-section">
         <div class="manage-head"><h3>Gateway key</h3><p>Bearer token used against <span class="mono">/api/v1</span>.</p></div>
@@ -1583,6 +1711,10 @@ async function openManageUser(user: UserRow): Promise<void> {
     })();
   });
 
+  body.querySelector('#m-save-limits')?.addEventListener('click', () => {
+    void saveLimits(body, 'm', `/users/${encodeURIComponent(user.username)}/limits`);
+  });
+
   body.querySelector('#set-password')?.addEventListener('click', () => {
     void (async () => {
       const input = body.querySelector<HTMLInputElement>('#m-password')!;
@@ -1676,7 +1808,7 @@ async function renderGroups(): Promise<HTMLElement> {
         ${
           groups.length
             ? `<div class="table-wrap"><table class="data-table groups-table">
-                <thead><tr><th>Group</th><th>Members</th><th>Model grants</th><th class="right">Actions</th></tr></thead>
+                <thead><tr><th>Group</th><th>Members</th><th>Model grants</th><th>Usage limits</th><th class="right">Actions</th></tr></thead>
                 <tbody>
                   ${groups
                     .map(
@@ -1689,6 +1821,7 @@ async function renderGroups(): Promise<HTMLElement> {
                       </td>
                       <td>${group.usernames.length ? esc(group.usernames.slice(0, 3).map(memberLabel).join(', ')) : '<span class="dim">No members</span>'}${group.usernames.length > 3 ? `<span class="dim"> +${group.usernames.length - 3}</span>` : ''}</td>
                       <td>${group.modelIds.length ? `<span class="mono">${group.modelIds.length} model${group.modelIds.length === 1 ? '' : 's'}</span>` : '<span class="dim">None</span>'}</td>
+                      <td><span class="mono">${esc(limitsSummary(group.limits))}</span></td>
                       <td class="right">
                         <button type="button" class="btn btn-secondary btn-sm" data-manage-group="${esc(group.id)}">Manage ${icon('chevron', 13)}</button>
                       </td>
@@ -1793,6 +1926,8 @@ function openManageGroup(group: GroupRow, users: UserRow[], catalog: ModelRow[])
         ${catalog.length ? `<div id="group-models">${modelGroupsHtml(catalog, new Set(group.modelIds))}</div><div class="manage-actions"><button type="button" class="btn btn-primary btn-sm" id="save-group-models">Save model grants</button></div>` : emptyState('No catalog models', 'Configure a provider key first.', 'bolt')}
       </section>
 
+      ${limitsSectionHtml('g', defaultLimitsPayload({ limits: group.limits, usage: group.usage }), 'Caps on the summed lifetime usage of this group\u2019s members.')}
+
       <section class="manage-section danger-zone">
         <div><h3>Delete group</h3><p>Removes the group and its memberships and model grants. Users are not deleted.</p></div>
         <button type="button" class="btn btn-danger btn-sm" id="delete-group">${icon('trash', 14)} Delete group</button>
@@ -1847,6 +1982,10 @@ function openManageGroup(group: GroupRow, users: UserRow[], catalog: ModelRow[])
       }
       toast(`${modelIds.length} model grant${modelIds.length === 1 ? '' : 's'} saved`);
     })();
+  });
+
+  body.querySelector('#g-save-limits')?.addEventListener('click', () => {
+    void saveLimits(body, 'g', `/groups/${encodeURIComponent(group.id)}/limits`);
   });
 
   body.querySelector('#delete-group')?.addEventListener('click', () => {

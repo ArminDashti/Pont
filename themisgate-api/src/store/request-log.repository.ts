@@ -24,6 +24,10 @@ export interface RequestLogInput {
   outputCacheTokens: number;
   durationMs: number;
   status: number;
+  /** True when the request asked the model to generate images. Defaults to false. */
+  imageGeneration?: boolean;
+  /** True when the request carried image input for the model to process. Defaults to false. */
+  imageProcessing?: boolean;
   requestJson: string;
   responseCapture: string;
 }
@@ -139,6 +143,8 @@ interface RequestLogRow {
   output_cache_tokens: number;
   duration_ms: number;
   status: number;
+  image_generation: number;
+  image_processing: number;
   request_json: string;
   response_capture: string;
 }
@@ -206,6 +212,8 @@ function toRecord(row: RequestLogRow): RequestLogRecord {
     outputCacheTokens: row.output_cache_tokens ?? 0,
     durationMs: row.duration_ms,
     status: row.status,
+    imageGeneration: row.image_generation === 1,
+    imageProcessing: row.image_processing === 1,
     requestJson: row.request_json ?? '',
     responseCapture: row.response_capture ?? '',
   };
@@ -229,8 +237,8 @@ export class RequestLogRepository {
         `INSERT INTO request_logs
           (created_at, app, title, username, provider_model, path, session_id, client_ip,
            prompt_tokens, completion_tokens, total_tokens, input_cache_tokens, output_cache_tokens,
-           duration_ms, status, request_json, response_capture)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           duration_ms, status, image_generation, image_processing, request_json, response_capture)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         input.createdAt.toISOString(),
@@ -248,6 +256,8 @@ export class RequestLogRepository {
         input.outputCacheTokens,
         input.durationMs,
         input.status,
+        input.imageGeneration ? 1 : 0,
+        input.imageProcessing ? 1 : 0,
         input.requestJson,
         storedCapture,
       );
@@ -269,6 +279,8 @@ export class RequestLogRepository {
       outputCacheTokens: input.outputCacheTokens,
       durationMs: input.durationMs,
       status: input.status,
+      imageGeneration: input.imageGeneration ?? false,
+      imageProcessing: input.imageProcessing ?? false,
       requestJson: input.requestJson,
       responseCapture: storedCapture,
     };

@@ -60,6 +60,7 @@ export class UserGroupsRepository {
     const db = this.database.db;
     db.prepare('DELETE FROM user_group_members WHERE group_id = ?').run(id);
     db.prepare('DELETE FROM user_group_model_grants WHERE group_id = ?').run(id);
+    db.prepare('DELETE FROM user_group_usage_limits WHERE group_id = ?').run(id);
     db.prepare('DELETE FROM user_groups WHERE id = ?').run(id);
   }
 

@@ -12,7 +12,9 @@ import { encodeThemisGateModelIdFromUpstream } from '../models/themisgate-model-
 import { ProviderRegistry } from '../providers/provider-registry.service.js';
 import { EligibleModelsService } from '../settings/eligible-models.service.js';
 import type { ProviderKeysService } from '../settings/provider-keys.service.js';
+import { UsageLimitsService } from '../settings/usage-limits.service.js';
 import { SettingsRepository } from '../store/settings.repository.js';
+import { UNLIMITED_USAGE_LIMITS, UsageLimitsRepository } from '../store/usage-limits.repository.js';
 import { GatewayDatabase } from '../store/gateway-database.js';
 import { UserModelsRepository } from '../store/user-models.repository.js';
 import type { ServicesService } from '../settings/services.service.js';
@@ -131,6 +133,7 @@ function fakeCatalog(entries: CatalogModel[] = catalogEntries): ModelCatalogServ
 function createProxy(options?: {
   insert?: (input: RequestLogInput) => unknown;
   catalog?: ModelCatalogService;
+  usageLimits?: UsageLimitsService;
 }) {
   const insert = vi.fn(options?.insert ?? ((input: RequestLogInput) => ({ ...input, id: 1, createdAt: '' })));
   const requestLogs = { insert } as unknown as RequestLogRepository;
@@ -161,6 +164,7 @@ function createProxy(options?: {
     eligibleModels,
     routing,
     catalog,
+    options?.usageLimits,
   );
   return { proxy, insert, requestEvents, registry, eligibleModels };
 }
@@ -539,5 +543,48 @@ describe('ProviderProxyService', () => {
     const res = mockResponse();
     await proxy.proxyUnifiedModelsCount(req, res);
     expect(JSON.parse(res.body.toString())).toEqual({ data: { count: catalogEntries.length } });
+  });
+
+  it('rejects requests once a usage limit is reached, before calling upstream', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const database = new GatewayDatabase(mockConfigService());
+    const limitsRepo = new UsageLimitsRepository(database);
+    limitsRepo.setUserLimits('armin', { ...UNLIMITED_USAGE_LIMITS, maxRequests: 0 });
+    const usageLimits = new UsageLimitsService(limitsRepo, {
+      findByUsername: () => ({ username: 'armin' }),
+    } as never, { findById: () => undefined } as never);
+
+    const { proxy } = createProxy({ usageLimits });
+    await expect(
+      run(proxy, 'chat/completions', { model: 'ocg-glm-5.4', messages: [{ role: 'user', content: 'hi' }] }),
+    ).rejects.toThrow(/Usage limit exceeded.*requests 0 \/ 0/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('blocks image-processing requests at a zero cap but lets text through', async () => {
+    const fetchMock = vi.fn(async () => new Response('{"usage":{"prompt_tokens":1,"completion_tokens":1,"total_tokens":2}}', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const database = new GatewayDatabase(mockConfigService());
+    const limitsRepo = new UsageLimitsRepository(database);
+    limitsRepo.setUserLimits('armin', { ...UNLIMITED_USAGE_LIMITS, maxImageProcessingRequests: 0 });
+    const usageLimits = new UsageLimitsService(limitsRepo, {
+      findByUsername: () => ({ username: 'armin' }),
+    } as never, { findById: () => undefined } as never);
+
+    const { proxy, insert } = createProxy({ usageLimits });
+    await expect(
+      run(proxy, 'chat/completions', {
+        model: 'ocg-glm-5.4',
+        messages: [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'https://x/y.png' } }] }],
+      }),
+    ).rejects.toThrow(/image processing requests 0 \/ 0/);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await run(proxy, 'chat/completions', { model: 'ocg-glm-5.4', messages: [{ role: 'user', content: 'hi' }] });
+    expect(insert).toHaveBeenCalledOnce();
+    expect(insert.mock.calls[0][0]).toMatchObject({ imageProcessing: false, imageGeneration: false });
   });
 });

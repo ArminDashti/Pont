@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { themisgateConfigKey } from '../config/themisgate.config.js';
 import { ProviderRegistry } from '../providers/provider-registry.service.js';
 import { ProviderKeysService } from '../settings/provider-keys.service.js';
+import { UsageLimitsService } from '../settings/usage-limits.service.js';
 import { UserGroupsService } from '../settings/user-groups.service.js';
 import { UsersService } from '../settings/users.service.js';
 import { BootstrapService } from '../store/bootstrap.service.js';
 import { GatewayDatabase } from '../store/gateway-database.js';
+import { UsageLimitsRepository } from '../store/usage-limits.repository.js';
 import { UserGroupsRepository } from '../store/user-groups.repository.js';
 import { RequestLogRepository } from '../store/request-log.repository.js';
 import { SettingsRepository } from '../store/settings.repository.js';
@@ -46,6 +48,7 @@ describe('admin API', () => {
     const keys = new ProviderKeysService(configService(), settings, registry);
     const sessions = new AdminSessionService();
     const userGroups = new UserGroupsService(new UserGroupsRepository(database), usersRepo);
+    const usageLimits = new UsageLimitsService(new UsageLimitsRepository(database), usersRepo, new UserGroupsRepository(database));
     const controller = new AdminController(
       sessions,
       new UsersService(usersRepo, new UserModelsRepository(database), settings),
@@ -55,6 +58,7 @@ describe('admin API', () => {
       registry,
       configService(),
       userGroups,
+      usageLimits,
     );
 
     let cookie = '';
@@ -136,6 +140,15 @@ describe('admin API', () => {
 
     expect(controller.setGroupMembers(req, 'dev-team', { usernames: [] }).usernames).toEqual([]);
     expect(controller.setGroupModels(req, 'dev-team', { modelIds: [] }).modelIds).toEqual([]);
+
+    const userLimits = controller.setUserLimits(req, 'member', { maxInputTokens: 1000, maxRequests: 5 });
+    expect(userLimits.limits).toMatchObject({ maxInputTokens: 1000, maxRequests: 5, maxOutputTokens: null });
+    expect(controller.userLimits(req, 'member').limits.maxInputTokens).toBe(1000);
+    expect(() => controller.setUserLimits(req, 'member', { maxInputTokens: -1 })).toThrow(/non-negative/);
+
+    const groupLimits = controller.setGroupLimits(req, 'dev-team', { maxImageProcessingRequests: 0 });
+    expect(groupLimits.limits.maxImageProcessingRequests).toBe(0);
+    expect(controller.getGroup(req, 'dev-team').limits.maxImageProcessingRequests).toBe(0);
     expect(controller.updateGroup(req, 'dev-team', { name: 'Builders', description: 'Renamed' })).toMatchObject({
       id: 'dev-team',
       name: 'Builders',

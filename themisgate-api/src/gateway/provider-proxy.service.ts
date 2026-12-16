@@ -49,9 +49,11 @@ import { upstreamAuthHeaders } from '../providers/provider-auth.js';
 import { ProviderRegistry } from '../providers/provider-registry.service.js';
 import { EligibleModelsService } from '../settings/eligible-models.service.js';
 import { ProviderKeysService } from '../settings/provider-keys.service.js';
+import { UsageLimitsService } from '../settings/usage-limits.service.js';
 import { ServicesService } from '../settings/services.service.js';
 import { RequestEventsService } from '../store/request-events.service.js';
 import { RequestLogRepository } from '../store/request-log.repository.js';
+import { detectImageUsage } from './image-request.js';
 import { ModelRoutingService, type ResolvedModel } from './model-routing.service.js';
 import { UpstreamAuthService } from './upstream-auth.service.js';
 
@@ -112,6 +114,8 @@ interface CompletionRecord {
   startedAt: number;
   sessionId: string;
   clientIp: string;
+  imageGeneration: boolean;
+  imageProcessing: boolean;
 }
 
 /** Proxies OpenAI-style and Anthropic-style requests to any catalog provider, streaming and logging each call. */
@@ -130,6 +134,7 @@ export class ProviderProxyService {
     private readonly eligibleModels: EligibleModelsService,
     private readonly routing: ModelRoutingService,
     private readonly catalog: ModelCatalogService,
+    private readonly usageLimits?: UsageLimitsService,
   ) {}
 
   private userAgent(): string {
@@ -229,6 +234,8 @@ export class ProviderProxyService {
       resolveClientAppHeader(req.headers) ?? req.headers['x-openrouter-title'] ?? req.headers['x-title'],
       requestBody,
     );
+    const imageUsage = detectImageUsage(requestBody, pathSuffix);
+    this.usageLimits?.assertWithinLimits(username, imageUsage);
 
     const modelName =
       isJsonObject(requestBody) && typeof requestBody.model === 'string' ? requestBody.model : undefined;
@@ -315,6 +322,8 @@ export class ProviderProxyService {
         startedAt,
         sessionId: session.sessionId,
         clientIp: resolveClientIp(req),
+        imageGeneration: imageUsage.generation,
+        imageProcessing: imageUsage.processing,
       });
     }
   }
@@ -441,6 +450,8 @@ export class ProviderProxyService {
         outputCacheTokens: usage.outputCacheTokens,
         durationMs: Math.round(performance.now() - record.startedAt),
         status: record.status,
+        imageGeneration: record.imageGeneration,
+        imageProcessing: record.imageProcessing,
         requestJson,
         responseCapture: record.captured,
       });
