@@ -146,7 +146,7 @@ export class ProviderProxyService {
    * one OpenRouter-shaped list of Pont ids and filtered with OpenRouter's query language.
    */
   async proxyUnifiedModels(req: Request, res: Response): Promise<void> {
-    const username = this.authorize(req);
+    const username = this.authorizeOptional(req);
     const query = parseModelListQuery(req.query as Record<string, unknown>);
     const { models, total } = await this.mergedCatalog(username, query);
 
@@ -166,7 +166,7 @@ export class ProviderProxyService {
   }
 
   private async mergedCatalog(
-    username: string,
+    username: string | undefined,
     query: ReturnType<typeof parseModelListQuery>,
   ): Promise<{ models: Record<string, unknown>[]; total: number }> {
     const providers = this.registry.list().filter((provider) => this.providerKeys.getKey(provider.id));
@@ -174,10 +174,15 @@ export class ProviderProxyService {
     const merged = lists
       .flat()
       .map((entry) => this.catalog.normalized(entry))
-      .filter(
-        (item) =>
-          typeof item.id === 'string' && this.eligibleModels.isEnabledForUser(username, item.id as string),
-      );
+      .filter((item) => {
+        if (typeof item.id !== 'string') {
+          return false;
+        }
+        const id = item.id as string;
+        return username
+          ? this.eligibleModels.isEnabledForUser(username, id)
+          : this.eligibleModels.isEnabled(id);
+      });
     return filterModels(merged, query);
   }
 
@@ -217,6 +222,14 @@ export class ProviderProxyService {
     const username = this.upstreamAuth.authorize(clientAuthorization(req.headers));
     this.services.assertEnabled(username);
     return username;
+  }
+
+  private authorizeOptional(req: Request): string | undefined {
+    const authorization = clientAuthorization(req.headers);
+    if (!authorization) {
+      return undefined;
+    }
+    return this.authorize(req);
   }
 
   private async handleCompletion(req: Request, res: Response, pathSuffix: PathSuffix): Promise<void> {
