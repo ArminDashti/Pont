@@ -534,6 +534,29 @@ describe('ProviderProxyService', () => {
     expect(payload.total_count).toBe(1);
   });
 
+  it('serves the merged catalog without authentication using the gateway allowlist', async () => {
+    const { proxy, eligibleModels } = createProxy();
+    eligibleModels.setEnabled(['ocg-qwen4-max', 'or-openai-gpt-4o']);
+    const req = mockRequest('');
+    req.method = 'GET';
+    req.query = {} as never;
+    const res = mockResponse();
+    await proxy.proxyUnifiedModels(req, res);
+
+    const payload = JSON.parse(res.body.toString()) as { data: { id: string }[]; total_count: number };
+    expect(payload.data.map((model) => model.id).sort()).toEqual(['ocg-qwen4-max', 'or-openai-gpt-4o']);
+    expect(payload.total_count).toBe(2);
+  });
+
+  it('rejects an invalid key on the public models catalog instead of treating it as anonymous', async () => {
+    const { proxy, eligibleModels } = createProxy();
+    eligibleModels.setEnabled(catalogEntries.map((entry) => entry.pontId));
+    const req = mockRequest('', { authorization: 'Bearer sk-invalid' });
+    req.method = 'GET';
+    req.query = {} as never;
+    await expect(proxy.proxyUnifiedModels(req, mockResponse())).rejects.toThrow(/Invalid Pont API key/);
+  });
+
   it('reports the merged catalog count', async () => {
     const { proxy, eligibleModels } = createProxy();
     eligibleModels.setEnabled(catalogEntries.map((entry) => entry.pontId));
