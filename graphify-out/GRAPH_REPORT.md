@@ -1,4 +1,4 @@
-# Graph Report - ThemisGate  (2026-11-20)
+# Graph Report - Pont  (2026-11-20)
 
 ## Corpus Check
 - 90 files · ~109,120 words
@@ -25,15 +25,15 @@
 - provider-proxy.service.test.ts
 - UsersService
 - compilerOptions
-- themisgate-webui/src/main.ts
+- pont-webui/src/main.ts
 - opencode-go/package.json
 - compilerOptions
 - opencodeGo.ts
-- themisgate-webui/package.json
+- pont-webui/package.json
 - app-config.service.ts
 - compilerOptions
-- ThemisGate API
-- ThemisGate
+- Pont API
+- Pont
 - scripts
 - exclude
 - nest-cli.json
@@ -56,15 +56,15 @@
 
 ## Surprising Connections (you probably didn't know these)
 - `CompletionRecord` --references--> `ProviderDefinition`  [EXTRACTED]
-  themisgate-api/src/gateway/provider-proxy.service.ts → themisgate-api/src/providers/provider-definitions.ts
+  pont-api/src/gateway/provider-proxy.service.ts → pont-api/src/providers/provider-definitions.ts
 - `usageBucketForApp()` --calls--> `normalizeClientApp()`  [EXTRACTED]
-  themisgate-api/src/store/request-log.repository.ts → themisgate-api/src/logging/request-meta.ts
-- `ParsedThemisGateModelId` --references--> `ProviderId`  [EXTRACTED]
-  themisgate-api/src/models/themisgate-model-id.ts → themisgate-api/src/providers/provider-definitions.ts
+  pont-api/src/store/request-log.repository.ts → pont-api/src/logging/request-meta.ts
+- `ParsedPontModelId` --references--> `ProviderId`  [EXTRACTED]
+  pont-api/src/models/pont-model-id.ts → pont-api/src/providers/provider-definitions.ts
 - `CatalogModelRow` --references--> `ProviderId`  [EXTRACTED]
-  themisgate-api/src/models/upstream-model-catalog.ts → themisgate-api/src/providers/provider-definitions.ts
+  pont-api/src/models/upstream-model-catalog.ts → pont-api/src/providers/provider-definitions.ts
 - `ProviderRegistry` --references--> `ProviderId`  [EXTRACTED]
-  themisgate-api/src/providers/provider-registry.service.ts → themisgate-api/src/providers/provider-definitions.ts
+  pont-api/src/providers/provider-registry.service.ts → pont-api/src/providers/provider-definitions.ts
 
 ## Import Cycles
 - None detected.
@@ -85,7 +85,7 @@ Nodes (42): DECODED_BODY_HEADERS, FORWARD_REQUEST_HEADERS, HOP_BY_HOP, ProviderP
 
 ### Community 3 - "upstream-model-catalog.ts"
 Cohesion: 0.06
-Nodes (48): encodeThemisGateModelId(), encodeThemisGateModelIdFromUpstream(), isFreeTierUpstreamSlug(), normalizeUpstreamSlugForThemisGate(), OPENROUTER_HYPHENATED_VENDORS, ParsedThemisGateModelId, parseThemisGateModelId(), themisgatePrefixForProvider() (+40 more)
+Nodes (48): encodePontModelId(), encodePontModelIdFromUpstream(), isFreeTierUpstreamSlug(), normalizeUpstreamSlugForPont(), OPENROUTER_HYPHENATED_VENDORS, ParsedPontModelId, parsePontModelId(), pontPrefixForProvider() (+40 more)
 
 ### Community 4 - "asObject"
 Cohesion: 0.13
@@ -107,7 +107,7 @@ Nodes (8): isJsonObject(), CreateUserResult, Injectable, UsersService, toRecord(
 Cohesion: 0.10
 Nodes (19): compilerOptions, allowSyntheticDefaultImports, baseUrl, declaration, emitDecoratorMetadata, esModuleInterop, experimentalDecorators, incremental (+11 more)
 
-### Community 15 - "themisgate-webui/src/main.ts"
+### Community 15 - "pont-webui/src/main.ts"
 Cohesion: 0.14
 Nodes (28): adminFetch(), bindKey(), el(), esc(), keyField(), KeyStatus, meta(), Method (+20 more)
 
@@ -123,7 +123,7 @@ Nodes (15): compilerOptions, declaration, declarationMap, isolatedModules, modul
 Cohesion: 0.30
 Nodes (11): apiStyleForPath(), buildOpenCodeGoUpstreamUrl(), DEFAULT_OPENCODE_GO_INFERENCE_BASE, getOpenCodeGoApiStyle(), googleModels, isLegacyZenGoBase(), messagesModels, modelSlug() (+3 more)
 
-### Community 21 - "themisgate-webui/package.json"
+### Community 21 - "pont-webui/package.json"
 Cohesion: 0.14
 Nodes (13): devDependencies, typescript, vite, typescript, name, private, scripts, build (+5 more)
 
@@ -135,13 +135,13 @@ Nodes (6): AppConfig, AppConfigService, MANAGED_APPS, ManagedApp, storageKey(), 
 Cohesion: 0.20
 Nodes (9): compilerOptions, module, moduleResolution, noEmit, skipLibCheck, strict, target, include (+1 more)
 
-### Community 25 - "ThemisGate API"
+### Community 25 - "Pont API"
 Cohesion: 0.33
-Nodes (5): Environment, ThemisGate API, Routes, Scripts, Sessions
+Nodes (5): Environment, Pont API, Routes, Scripts, Sessions
 
-### Community 27 - "ThemisGate"
+### Community 27 - "Pont"
 Cohesion: 0.25
-Nodes (6): OpenVPN configs (not committed), Client usage, Docker (local), Environment, Local development, ThemisGate
+Nodes (6): OpenVPN configs (not committed), Client usage, Docker (local), Environment, Local development, Pont
 
 ### Community 28 - "scripts"
 Cohesion: 0.17
@@ -157,7 +157,7 @@ Nodes (5): collection, compilerOptions, deleteOutDir, $schema, sourceRoot
 
 ### Community 35 - "ProviderRegistry"
 Cohesion: 0.08
-Nodes (24): clientAuthorization(), parseBearerToken(), secureEquals(), isThemisGateGatewayApiKey(), CompletionRecord, OPENCODE_GO, Injectable, UpstreamAuthService (+16 more)
+Nodes (24): clientAuthorization(), parseBearerToken(), secureEquals(), isPontGatewayApiKey(), CompletionRecord, OPENCODE_GO, Injectable, UpstreamAuthService (+16 more)
 
 ### Community 37 - "request-log.repository.ts"
 Cohesion: 0.06

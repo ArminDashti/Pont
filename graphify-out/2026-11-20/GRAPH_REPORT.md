@@ -1,4 +1,4 @@
-# Graph Report - ThemisGate  (2026-11-06)
+# Graph Report - Pont  (2026-11-06)
 
 ## Corpus Check
 - 95 files · ~117,889 words
@@ -21,10 +21,10 @@
 - upstream-model-catalog.ts
 - asObject
 - dependencies
-- themisgate-webui/src/main.ts
+- pont-webui/src/main.ts
 - store.module.ts
 - request-log.repository.ts
-- themisgate.config.ts
+- pont.config.ts
 - UsersService
 - users.service.ts
 - renderPromptLogsTable
@@ -36,13 +36,13 @@
 - usage.ts
 - buildModelsCatalogPanel
 - opencodeGo.ts
-- themisgate-webui/package.json
+- pont-webui/package.json
 - app-config.service.ts
 - renderLogin
 - compilerOptions
 - @yoda/providers
 - renderLogs
-- ThemisGate
+- Pont
 - scripts
 - exclude
 - api-auth.service.ts
@@ -74,15 +74,15 @@
 
 ## Surprising Connections (you probably didn't know these)
 - `CompletionRecord` --references--> `ProviderDefinition`  [EXTRACTED]
-  themisgate-api/src/gateway/provider-proxy.service.ts → themisgate-api/src/providers/provider-definitions.ts
+  pont-api/src/gateway/provider-proxy.service.ts → pont-api/src/providers/provider-definitions.ts
 - `assistantTextFromCapture()` --calls--> `parseEvents()`  [EXTRACTED]
-  themisgate-api/src/logging/conversation-parse.ts → themisgate-api/src/logging/usage.ts
+  pont-api/src/logging/conversation-parse.ts → pont-api/src/logging/usage.ts
 - `usageBucketForApp()` --calls--> `normalizeClientApp()`  [EXTRACTED]
-  themisgate-api/src/store/request-log.repository.ts → themisgate-api/src/logging/request-meta.ts
-- `ParsedThemisGateModelId` --references--> `ProviderId`  [EXTRACTED]
-  themisgate-api/src/models/themisgate-model-id.ts → themisgate-api/src/providers/provider-definitions.ts
+  pont-api/src/store/request-log.repository.ts → pont-api/src/logging/request-meta.ts
+- `ParsedPontModelId` --references--> `ProviderId`  [EXTRACTED]
+  pont-api/src/models/pont-model-id.ts → pont-api/src/providers/provider-definitions.ts
 - `ProviderRegistry` --references--> `ProviderId`  [EXTRACTED]
-  themisgate-api/src/providers/provider-registry.service.ts → themisgate-api/src/providers/provider-definitions.ts
+  pont-api/src/providers/provider-registry.service.ts → pont-api/src/providers/provider-definitions.ts
 
 ## Import Cycles
 - None detected.
@@ -103,7 +103,7 @@ Nodes (34): clientAuthorization(), parseBearerToken(), secureEquals(), OpencodeG
 
 ### Community 3 - "upstream-model-catalog.ts"
 Cohesion: 0.07
-Nodes (43): encodeThemisGateModelId(), encodeThemisGateModelIdFromUpstream(), isFreeTierUpstreamSlug(), normalizeUpstreamSlugForThemisGate(), OPENROUTER_HYPHENATED_VENDORS, ParsedThemisGateModelId, parseThemisGateModelId(), themisgatePrefixForProvider() (+35 more)
+Nodes (43): encodePontModelId(), encodePontModelIdFromUpstream(), isFreeTierUpstreamSlug(), normalizeUpstreamSlugForPont(), OPENROUTER_HYPHENATED_VENDORS, ParsedPontModelId, parsePontModelId(), pontPrefixForProvider() (+35 more)
 
 ### Community 4 - "asObject"
 Cohesion: 0.11
@@ -113,7 +113,7 @@ Nodes (27): anthropicMessageToOpenAiCompletion(), AnthropicToOpenAiStream, finis
 Cohesion: 0.05
 Nodes (38): @nestjs/cli, @nestjs/common, @nestjs/config, @nestjs/core, @nestjs/platform-express, @nestjs/testing, dependencies, @nestjs/common (+30 more)
 
-### Community 6 - "themisgate-webui/src/main.ts"
+### Community 6 - "pont-webui/src/main.ts"
 Cohesion: 0.06
 Nodes (36): authParamsForRoute(), CATALOG_SORT_KEYS, CatalogModelRow, CatalogSortKey, CHAT_BODY_PARAMS, compactFormat, ConversationTurn, EndpointAuth (+28 more)
 
@@ -125,9 +125,9 @@ Nodes (12): config, ProviderKeySource, config, addColumnIfMissing(), GatewayData
 Cohesion: 0.12
 Nodes (15): ConversationTurn, AppUsageTotals, EMPTY_APP_USAGE, LogFilterOptions, RequestLogInput, RequestLogQuery, RequestLogRow, RequestStats (+7 more)
 
-### Community 9 - "themisgate.config.ts"
+### Community 9 - "pont.config.ts"
 Cohesion: 0.18
-Nodes (8): AppModule, Module, ThemisGateConfig, themisgateConfigKey, PUBLIC_IP_URL, Injectable, VPN_INTERFACE, VpnStatusService
+Nodes (8): AppModule, Module, PontConfig, pontConfigKey, PUBLIC_IP_URL, Injectable, VPN_INTERFACE, VpnStatusService
 
 ### Community 10 - "UsersService"
 Cohesion: 0.12
@@ -135,7 +135,7 @@ Nodes (5): Injectable, UsersService, toRecord(), Injectable, UsersRepository
 
 ### Community 11 - "users.service.ts"
 Cohesion: 0.18
-Nodes (14): GATEWAY_API_KEY_PREFIX, gatewayKeyPrefix(), generateGatewayApiKey(), hashGatewayApiKey(), isThemisGateGatewayApiKey(), verifyGatewayApiKey(), hashPassword(), scrypt (+6 more)
+Nodes (14): GATEWAY_API_KEY_PREFIX, gatewayKeyPrefix(), generateGatewayApiKey(), hashGatewayApiKey(), isPontGatewayApiKey(), verifyGatewayApiKey(), hashPassword(), scrypt (+6 more)
 
 ### Community 12 - "renderPromptLogsTable"
 Cohesion: 0.26
@@ -173,7 +173,7 @@ Nodes (17): buildModelsCatalogPanel(), catalogIdCell(), catalogModelSlug(), cata
 Cohesion: 0.30
 Nodes (11): apiStyleForPath(), buildOpenCodeGoUpstreamUrl(), DEFAULT_OPENCODE_GO_INFERENCE_BASE, getOpenCodeGoApiStyle(), googleModels, isLegacyZenGoBase(), messagesModels, modelSlug() (+3 more)
 
-### Community 21 - "themisgate-webui/package.json"
+### Community 21 - "pont-webui/package.json"
 Cohesion: 0.14
 Nodes (13): devDependencies, typescript, vite, typescript, name, private, scripts, build (+5 more)
 
@@ -197,9 +197,9 @@ Nodes (8): Auth modes, Base URL, Clients, Environment, Providers, Scripts, Sessi
 Cohesion: 0.39
 Nodes (9): addDaysYmd(), attachLogActionHandlers(), logsApiQuery(), logsFilterQuery(), logsQueryParams(), logsTabLink(), navigate(), renderLogs() (+1 more)
 
-### Community 27 - "ThemisGate"
+### Community 27 - "Pont"
 Cohesion: 0.25
-Nodes (6): OpenVPN configs (not committed), Client usage, Docker (local), Environment, Local development, ThemisGate
+Nodes (6): OpenVPN configs (not committed), Client usage, Docker (local), Environment, Local development, Pont
 
 ### Community 28 - "scripts"
 Cohesion: 0.25
@@ -211,7 +211,7 @@ Nodes (7): exclude, extends, dist, node_modules, **/*.test.ts, ./tsconfig.json, 
 
 ### Community 30 - "api-auth.service.ts"
 Cohesion: 0.50
-Nodes (6): base64UrlDecode(), base64UrlEncode(), issueJwt(), ThemisGateJwtPayload, sign(), verifyJwt()
+Nodes (6): base64UrlDecode(), base64UrlEncode(), issueJwt(), PontJwtPayload, sign(), verifyJwt()
 
 ### Community 31 - "nest-cli.json"
 Cohesion: 0.33

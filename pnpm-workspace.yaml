@@ -1,4 +1,4 @@
 packages:
   - packages/*
-  - themisgate-api
-  - themisgate-webui
+  - pont-api
+  - pont-webui
