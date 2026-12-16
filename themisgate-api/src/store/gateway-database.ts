@@ -48,6 +48,23 @@ const SCHEMA = `
     PRIMARY KEY (username, model_id)
   );
   CREATE INDEX IF NOT EXISTS idx_user_model_grants_username ON user_model_grants (username);
+  CREATE TABLE IF NOT EXISTS user_groups (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS user_group_members (
+    group_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    PRIMARY KEY (group_id, username)
+  );
+  CREATE INDEX IF NOT EXISTS idx_user_group_members_username ON user_group_members (username);
+  CREATE TABLE IF NOT EXISTS user_group_model_grants (
+    group_id TEXT NOT NULL,
+    model_id TEXT NOT NULL,
+    PRIMARY KEY (group_id, model_id)
+  );
 `;
 
 function tableColumns(db: DatabaseSync, table: string): Set<string> {

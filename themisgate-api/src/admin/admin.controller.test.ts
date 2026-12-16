@@ -5,9 +5,11 @@ import { describe, expect, it } from 'vitest';
 import { themisgateConfigKey } from '../config/themisgate.config.js';
 import { ProviderRegistry } from '../providers/provider-registry.service.js';
 import { ProviderKeysService } from '../settings/provider-keys.service.js';
+import { UserGroupsService } from '../settings/user-groups.service.js';
 import { UsersService } from '../settings/users.service.js';
 import { BootstrapService } from '../store/bootstrap.service.js';
 import { GatewayDatabase } from '../store/gateway-database.js';
+import { UserGroupsRepository } from '../store/user-groups.repository.js';
 import { RequestLogRepository } from '../store/request-log.repository.js';
 import { SettingsRepository } from '../store/settings.repository.js';
 import { UserModelsRepository } from '../store/user-models.repository.js';
@@ -43,6 +45,7 @@ describe('admin API', () => {
     const registry = new ProviderRegistry(configService());
     const keys = new ProviderKeysService(configService(), settings, registry);
     const sessions = new AdminSessionService();
+    const userGroups = new UserGroupsService(new UserGroupsRepository(database), usersRepo);
     const controller = new AdminController(
       sessions,
       new UsersService(usersRepo, new UserModelsRepository(database), settings),
@@ -51,6 +54,7 @@ describe('admin API', () => {
       keys,
       registry,
       configService(),
+      userGroups,
     );
 
     let cookie = '';
@@ -99,11 +103,44 @@ describe('admin API', () => {
     });
     expect(updated).toMatchObject({ fullName: 'Member Two', email: 'member.two@themisgate.local' });
 
-    expect(controller.userModelsList(req, 'member')).toEqual({ modelIds: [], customized: false });
+    expect(controller.userModelsList(req, 'member')).toEqual({
+      modelIds: [],
+      customized: false,
+      groupModelIds: [],
+    });
     controller.setUserModels(req, 'member', { modelIds: ['ocg-claude-haiku-5-5'] });
     expect(controller.userModelsList(req, 'member')).toEqual({
       modelIds: ['ocg-claude-haiku-5-5'],
       customized: true,
+      groupModelIds: [],
     });
+
+    const group = controller.createGroup(req, {
+      name: 'Dev Team',
+      description: 'Builders',
+      usernames: ['member'],
+      modelIds: ['ocg-kimi-k3'],
+    });
+    expect(group).toMatchObject({
+      id: 'dev-team',
+      name: 'Dev Team',
+      memberCount: 1,
+      usernames: ['member'],
+      modelIds: ['ocg-kimi-k3'],
+    });
+    expect(controller.listGroups(req).groups.map((row) => row.id)).toEqual(['dev-team']);
+    expect(controller.listUsers(req).users.find((row) => row.username === 'member')?.groups).toEqual([
+      { id: 'dev-team', name: 'Dev Team' },
+    ]);
+    expect(controller.userModelsList(req, 'member').groupModelIds).toEqual(['ocg-kimi-k3']);
+
+    expect(controller.setGroupMembers(req, 'dev-team', { usernames: [] }).usernames).toEqual([]);
+    expect(controller.setGroupModels(req, 'dev-team', { modelIds: [] }).modelIds).toEqual([]);
+    expect(controller.updateGroup(req, 'dev-team', { name: 'Builders', description: 'Renamed' })).toMatchObject({
+      id: 'dev-team',
+      name: 'Builders',
+    });
+    expect(controller.removeGroup(req, 'dev-team')).toEqual({ ok: true });
+    expect(controller.listGroups(req).groups).toEqual([]);
   });
 });

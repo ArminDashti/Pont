@@ -141,6 +141,7 @@ export class UsersRepository {
       from,
     );
     db.prepare('UPDATE user_model_grants SET username = ? WHERE username = ?').run(to, from);
+    db.prepare('UPDATE user_group_members SET username = ? WHERE username = ?').run(to, from);
     db.prepare('UPDATE request_logs SET username = ? WHERE username = ?').run(to, from);
   }
 
@@ -154,6 +155,7 @@ export class UsersRepository {
   }
 
   delete(username: string): void {
+    this.database.db.prepare('DELETE FROM user_group_members WHERE username = ?').run(username);
     this.database.db.prepare('DELETE FROM users WHERE username = ?').run(username);
   }
 }
