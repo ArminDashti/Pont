@@ -65,6 +65,26 @@ const SCHEMA = `
     model_id TEXT NOT NULL,
     PRIMARY KEY (group_id, model_id)
   );
+  CREATE TABLE IF NOT EXISTS user_usage_limits (
+    username TEXT PRIMARY KEY,
+    max_input_tokens INTEGER,
+    max_output_tokens INTEGER,
+    max_input_cache_tokens INTEGER,
+    max_output_cache_tokens INTEGER,
+    max_requests INTEGER,
+    max_image_generation_requests INTEGER,
+    max_image_processing_requests INTEGER
+  );
+  CREATE TABLE IF NOT EXISTS user_group_usage_limits (
+    group_id TEXT PRIMARY KEY,
+    max_input_tokens INTEGER,
+    max_output_tokens INTEGER,
+    max_input_cache_tokens INTEGER,
+    max_output_cache_tokens INTEGER,
+    max_requests INTEGER,
+    max_image_generation_requests INTEGER,
+    max_image_processing_requests INTEGER
+  );
 `;
 
 function tableColumns(db: DatabaseSync, table: string): Set<string> {
@@ -83,6 +103,8 @@ function migrateSchema(db: DatabaseSync): void {
   addColumnIfMissing(db, 'request_logs', 'client_ip', 'TEXT NOT NULL DEFAULT ""');
   addColumnIfMissing(db, 'request_logs', 'input_cache_tokens', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(db, 'request_logs', 'output_cache_tokens', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(db, 'request_logs', 'image_generation', 'INTEGER NOT NULL DEFAULT 0');
+  addColumnIfMissing(db, 'request_logs', 'image_processing', 'INTEGER NOT NULL DEFAULT 0');
   addColumnIfMissing(db, 'request_logs', 'request_json', 'TEXT NOT NULL DEFAULT ""');
   addColumnIfMissing(db, 'request_logs', 'response_capture', 'TEXT NOT NULL DEFAULT ""');
   addColumnIfMissing(db, 'users', 'timezone', "TEXT NOT NULL DEFAULT 'UTC'");

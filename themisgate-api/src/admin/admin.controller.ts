@@ -22,14 +22,18 @@ import { type ThemisGateConfig, themisgateConfigKey } from '../config/themisgate
 import { upstreamAuthHeaders } from '../providers/provider-auth.js';
 import { ProviderRegistry } from '../providers/provider-registry.service.js';
 import { ProviderKeysService } from '../settings/provider-keys.service.js';
+import { UsageLimitsService } from '../settings/usage-limits.service.js';
 import { type UserGroupDetail, UserGroupsService } from '../settings/user-groups.service.js';
 import { UsersService } from '../settings/users.service.js';
 import { RequestLogRepository } from '../store/request-log.repository.js';
+import { type UsageLimits, type UsageTotals } from '../store/usage-limits.repository.js';
 import { UserModelsRepository } from '../store/user-models.repository.js';
 import { ConfigService } from '@nestjs/config';
 import { AdminSessionService, readCookie } from './admin-session.service.js';
 
 const COOKIE = 'themisgate_admin';
+
+type GroupDetailView = UserGroupDetail & { limits: UsageLimits; usage: UsageTotals };
 
 @Controller('api/admin')
 export class AdminController {
@@ -42,6 +46,7 @@ export class AdminController {
     private readonly registry: ProviderRegistry,
     private readonly configService: ConfigService,
     private readonly userGroups: UserGroupsService,
+    private readonly usageLimits: UsageLimitsService,
   ) {}
 
   @Post('login')
@@ -387,26 +392,51 @@ export class AdminController {
     return { modelIds: this.userModels.setModelIds(username, body.modelIds) };
   }
 
-  @Get('groups')
-  listGroups(@Req() req: Request): { groups: UserGroupDetail[] } {
+  @Get('users/:username/limits')
+  userLimits(
+    @Req() req: Request,
+    @Param('username') username: string,
+  ): { limits: UsageLimits; usage: UsageTotals } {
     this.requireAdmin(req);
-    return { groups: this.userGroups.list() };
+    if (!this.users.find(username)) {
+      throw new BadRequestException(`Unknown user "${username}"`);
+    }
+    return { limits: this.usageLimits.limitsForUser(username), usage: this.usageLimits.usageForUser(username) };
+  }
+
+  @Put('users/:username/limits')
+  setUserLimits(
+    @Req() req: Request,
+    @Param('username') username: string,
+    @Body() body: unknown,
+  ): { limits: UsageLimits; usage: UsageTotals } {
+    this.requireAdmin(req);
+    const limits = this.usageLimits.setUserLimits(username, body);
+    return { limits, usage: this.usageLimits.usageForUser(username) };
+  }
+
+  @Get('groups')
+  listGroups(@Req() req: Request): { groups: GroupDetailView[] } {
+    this.requireAdmin(req);
+    return { groups: this.userGroups.list().map((group) => this.enrichGroup(group)) };
   }
 
   @Post('groups')
-  createGroup(@Req() req: Request, @Body() body: Record<string, unknown>): UserGroupDetail {
+  createGroup(@Req() req: Request, @Body() body: unknown): GroupDetailView {
     this.requireAdmin(req);
-    return this.userGroups.create(body);
+    return this.enrichGroup(this.userGroups.create(body));
+  }
+
+  @Get('groups/:id')
+  getGroup(@Req() req: Request, @Param('id') id: string): GroupDetailView {
+    this.requireAdmin(req);
+    return this.enrichGroup(this.userGroups.find(id));
   }
 
   @Patch('groups/:id')
-  updateGroup(
-    @Req() req: Request,
-    @Param('id') id: string,
-    @Body() body: Record<string, unknown>,
-  ): UserGroupDetail {
+  updateGroup(@Req() req: Request, @Param('id') id: string, @Body() body: unknown): GroupDetailView {
     this.requireAdmin(req);
-    return this.userGroups.update(id, body);
+    return this.enrichGroup(this.userGroups.update(id, body));
   }
 
   @Delete('groups/:id')
@@ -420,20 +450,45 @@ export class AdminController {
   setGroupMembers(
     @Req() req: Request,
     @Param('id') id: string,
-    @Body() body: Record<string, unknown>,
-  ): UserGroupDetail {
+    @Body() body: unknown,
+  ): GroupDetailView {
     this.requireAdmin(req);
-    return this.userGroups.setMembers(id, body);
+    return this.enrichGroup(this.userGroups.setMembers(id, body));
   }
 
   @Put('groups/:id/models')
-  setGroupModels(
+  setGroupModels(@Req() req: Request, @Param('id') id: string, @Body() body: unknown): GroupDetailView {
+    this.requireAdmin(req);
+    return this.enrichGroup(this.userGroups.setModels(id, body));
+  }
+
+  @Get('groups/:id/limits')
+  groupLimits(
     @Req() req: Request,
     @Param('id') id: string,
-    @Body() body: Record<string, unknown>,
-  ): UserGroupDetail {
+  ): { limits: UsageLimits; usage: UsageTotals } {
     this.requireAdmin(req);
-    return this.userGroups.setModels(id, body);
+    this.userGroups.find(id);
+    return { limits: this.usageLimits.limitsForGroup(id), usage: this.usageLimits.usageForGroup(id) };
+  }
+
+  @Put('groups/:id/limits')
+  setGroupLimits(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ): { limits: UsageLimits; usage: UsageTotals } {
+    this.requireAdmin(req);
+    const limits = this.usageLimits.setGroupLimits(id, body);
+    return { limits, usage: this.usageLimits.usageForGroup(id) };
+  }
+
+  private enrichGroup(group: UserGroupDetail): GroupDetailView {
+    return {
+      ...group,
+      limits: this.usageLimits.limitsForGroup(group.id),
+      usage: this.usageLimits.usageForGroup(group.id),
+    };
   }
 
   private requireAdmin(req: Request): string {
