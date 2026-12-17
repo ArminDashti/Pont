@@ -1476,6 +1476,7 @@ async function renderUsers(): Promise<HTMLElement> {
                       <td class="num mono">${esc(fmtNum(user.completionTokens))}</td>
                       <td class="right">
                         <div class="row-actions">
+                          <button type="button" class="btn btn-secondary btn-sm" data-action="api-key" data-username="${esc(user.username)}">API Key</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-username="${esc(user.username)}">Edit</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-action="models" data-username="${esc(user.username)}">Models</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-action="limits" data-username="${esc(user.username)}">Limits</button>
@@ -1508,7 +1509,8 @@ async function renderUsers(): Promise<HTMLElement> {
     button.addEventListener('click', () => {
       const username = button.dataset.username!;
       const action = button.dataset.action!;
-      if (action === 'edit') void openEditUserModal(button);
+      if (action === 'api-key') void openUserApiKeyModal(username);
+      else if (action === 'edit') void openEditUserModal(button);
       else if (action === 'models') void openUserModelsModal(username);
       else if (action === 'limits') void openUserLimitsModal(username);
       else if (action === 'logs') location.hash = `#/logs?username=${encodeURIComponent(username)}`;
@@ -1648,6 +1650,25 @@ async function deleteUserFromRow(button: HTMLButtonElement): Promise<void> {
   }
   toast('User deleted');
   await render();
+}
+
+async function openUserApiKeyModal(username: string): Promise<void> {
+  const response = await adminFetch(`/users/${encodeURIComponent(username)}/api-key`);
+  const payload = await readJson<{ gatewayApiKey?: string; message?: string }>(response);
+  if (!response.ok) {
+    toast(apiMessage(payload, 'Could not load API key'), 'error');
+    return;
+  }
+  const key = payload?.gatewayApiKey ?? '';
+  const modal = openModal({ title: `API Key · ${username}`, subtitle: 'Gateway key for this account. Keep it secret.' });
+  modal.body.innerHTML = key
+    ? `<div class="secret-row"><code class="mono">${esc(key)}</code>
+         <button type="button" class="btn btn-secondary btn-sm" id="copy-api-key">${icon('copy', 14)} Copy</button></div>`
+    : `<div class="secret-row"><span class="dim">No stored key. Rotate from the account page to issue one.</span></div>`;
+  modal.body.querySelector('#copy-api-key')?.addEventListener('click', () => {
+    void navigator.clipboard?.writeText(key);
+    toast('API key copied');
+  });
 }
 
 async function openUserModelsModal(username: string): Promise<void> {
