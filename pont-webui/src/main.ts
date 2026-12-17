@@ -428,7 +428,7 @@ function renderLogin(errorText = ''): HTMLElement {
           <span class="brand-tile">${brandMark(26)}</span>
           <div class="auth-brand-text">
             <strong>Pont</strong>
-            <span>Gateway console</span>
+            <span>Admin console</span>
           </div>
         </div>
         <div class="auth-intro">
@@ -526,7 +526,7 @@ function renderShell(page: (typeof NAV)[number]): { shell: HTMLElement; main: HT
       <aside class="sidebar">
         <a class="brand" href="#/overview" aria-label="Pont overview">
           <span class="brand-tile">${brandMark(24)}</span>
-          <span class="brand-text"><strong>Pont</strong><span>Gateway</span></span>
+          <span class="brand-text"><strong>Pont</strong></span>
         </a>
         <nav class="nav" aria-label="Main navigation">
           <span class="nav-label">Console</span>
@@ -575,7 +575,7 @@ async function render(): Promise<void> {
     app.append(renderDocs());
     return;
   }
-  document.title = 'Pont · Gateway console';
+  document.title = 'Pont · Admin';
   if (!session) {
     session = await loadSession();
   }
