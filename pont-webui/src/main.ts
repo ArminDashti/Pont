@@ -1464,7 +1464,6 @@ async function renderUsers(): Promise<HTMLElement> {
                       return `<tr>
                       <td>
                         <div class="user-cell">
-                          <span class="avatar ${user.admin ? 'admin' : ''}">${esc(initials(user.fullName, user.username))}</span>
                           <div class="user-cell-text">
                             <strong>${esc(user.fullName || user.username)}${user.admin ? '<span class="mini-tag">Admin</span>' : ''}</strong>
                           </div>
