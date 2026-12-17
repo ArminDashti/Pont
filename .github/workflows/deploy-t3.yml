@@ -1,0 +1,145 @@
+# Push to main → rebuild and restart Pont containers on Irancell-T3.
+#
+# Required GitHub repository secrets (Settings → Secrets and variables → Actions):
+#   T3_SSH_PRIVATE_KEY  — passphrase-free ed25519 key for cloud-admin (full PEM)
+#   T3_HOST             — e.g. 2.144.27.124
+#   T3_SSH_USER         — cloud-admin
+# Optional: T3_SSH_PORT (secret or repo variable) — default 22 (host sshd).
+
+name: Deploy to Irancell-T3
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'pont-api/**'
+      - 'pont-webui/**'
+      - 'packages/**'
+      - 'scripts/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - '.github/workflows/deploy-t3.yml'
+      - '.github/scripts/**'
+  workflow_dispatch:
+
+# Queue deploys instead of cancelling one mid-flight.
+concurrency:
+  group: deploy-t3-pont
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Require T3 secrets
+        env:
+          T3_SSH_PRIVATE_KEY: ${{ secrets.T3_SSH_PRIVATE_KEY }}
+          T3_HOST: ${{ secrets.T3_HOST }}
+          T3_SSH_USER: ${{ secrets.T3_SSH_USER }}
+        run: |
+          set -euo pipefail
+          missing=""
+          [ -n "$T3_SSH_PRIVATE_KEY" ] || missing="$missing T3_SSH_PRIVATE_KEY"
+          [ -n "$T3_HOST" ] || missing="$missing T3_HOST"
+          [ -n "$T3_SSH_USER" ] || missing="$missing T3_SSH_USER"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required repository secrets:$missing (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+
+      - name: Detect changed stacks
+        id: areas
+        run: |
+          set -euo pipefail
+          deploy_api=false
+          deploy_webui=false
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            deploy_api=true
+            deploy_webui=true
+          else
+            before="${{ github.event.before }}"
+            after="${{ github.sha }}"
+            if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
+              deploy_api=true
+              deploy_webui=true
+            else
+              while IFS= read -r f; do
+                case "$f" in
+                  pont-api/*|packages/*|scripts/*) deploy_api=true ;;
+                  pont-webui/*) deploy_webui=true ;;
+                  package.json|pnpm-lock.yaml|pnpm-workspace.yaml|.github/*) deploy_api=true; deploy_webui=true ;;
+                esac
+              done < <(git diff --name-only "$before" "$after")
+            fi
+          fi
+          echo "api=$deploy_api" >> "$GITHUB_OUTPUT"
+          echo "webui=$deploy_webui" >> "$GITHUB_OUTPUT"
+
+      - name: Configure SSH
+        env:
+          T3_SSH_PRIVATE_KEY: ${{ secrets.T3_SSH_PRIVATE_KEY }}
+          T3_HOST: ${{ secrets.T3_HOST }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          printf '%s\n' "$T3_SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          PORT="${{ secrets.T3_SSH_PORT || vars.T3_SSH_PORT || '22' }}"
+          for attempt in 1 2 3 4 5; do
+            if ssh-keyscan -p "$PORT" -H "$T3_HOST" >> ~/.ssh/known_hosts 2>/dev/null; then
+              break
+            fi
+            echo "ssh-keyscan attempt $attempt failed, retrying..."
+            sleep 5
+            if [ "$attempt" = "5" ]; then
+              echo "::error::Cannot reach $T3_HOST:$PORT via SSH from this runner"
+              exit 1
+            fi
+          done
+
+      # Test gate: a failing step fails the job, so the deploy steps below
+      # (no continue-on-error) never ship untested code to T3.
+      - name: Set up pnpm
+        if: steps.areas.outputs.api == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.9
+
+      - name: Set up Node (API tests)
+        if: steps.areas.outputs.api == 'true'
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install and test API (blocks API deploy on failure)
+        if: steps.areas.outputs.api == 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @pont/opencode-go run build
+          pnpm --filter @pont/api run type-check
+          pnpm --filter @pont/api test
+
+      - name: Deploy API stack
+        if: steps.areas.outputs.api == 'true'
+        env:
+          T3_HOST: ${{ secrets.T3_HOST }}
+          T3_SSH_USER: ${{ secrets.T3_SSH_USER }}
+          T3_SSH_PORT: ${{ secrets.T3_SSH_PORT || vars.T3_SSH_PORT || '22' }}
+        run: bash .github/scripts/deploy-t3-component.sh api
+
+      # WebUI has no unit-test runner; the Docker build (vite build) is its test
+      # gate, so a broken build can never ship.
+      - name: Deploy Web UI stack
+        if: steps.areas.outputs.webui == 'true'
+        env:
+          T3_HOST: ${{ secrets.T3_HOST }}
+          T3_SSH_USER: ${{ secrets.T3_SSH_USER }}
+          T3_SSH_PORT: ${{ secrets.T3_SSH_PORT || vars.T3_SSH_PORT || '22' }}
+        run: bash .github/scripts/deploy-t3-component.sh webui
