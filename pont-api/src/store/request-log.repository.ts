@@ -467,6 +467,11 @@ export class RequestLogRepository {
     return Number(result.changes);
   }
 
+  deleteForUser(username: string): number {
+    const result = this.database.db.prepare('DELETE FROM request_logs WHERE username = ?').run(username);
+    return Number(result.changes);
+  }
+
   filterOptions(username?: string): LogFilterOptions {
     const own = username ? 'WHERE username = ?' : '';
     const args = username ? [username] : [];

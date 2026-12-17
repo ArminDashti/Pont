@@ -337,6 +337,15 @@ export class AdminController {
     return { ok: true };
   }
 
+  @Delete('users/:username/stats')
+  resetUserStats(@Req() req: Request, @Param('username') username: string): { ok: true; deleted: number } {
+    this.requireAdmin(req);
+    if (!this.users.find(username)) {
+      throw new BadRequestException(`Unknown user "${username}"`);
+    }
+    return { ok: true, deleted: this.logs.deleteForUser(username) };
+  }
+
   @Post('users/:username/password')
   async resetPassword(
     @Req() req: Request,

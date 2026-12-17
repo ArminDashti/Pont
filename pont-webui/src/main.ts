@@ -1474,8 +1474,11 @@ async function renderUsers(): Promise<HTMLElement> {
                       <td class="num mono">${esc(fmtNum(user.completionTokens))}</td>
                       <td class="right">
                         <div class="row-actions">
+                          <button type="button" class="btn btn-secondary btn-sm" data-action="edit" data-username="${esc(user.username)}">Edit</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-action="models" data-username="${esc(user.username)}">Models</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-action="limits" data-username="${esc(user.username)}">Limits</button>
+                          <button type="button" class="btn btn-secondary btn-sm" data-action="logs" data-username="${esc(user.username)}">Logs</button>
+                          <button type="button" class="btn btn-secondary btn-sm" data-action="reset-stats" data-username="${esc(user.username)}" data-name="${esc(user.fullName || user.username)}">Reset stats</button>
                           <button type="button" class="btn btn-secondary btn-sm" data-action="toggle" data-username="${esc(user.username)}" ${isSelf ? 'disabled' : ''}>${user.enabled ? 'Disable' : 'Enable'}</button>
                           <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-username="${esc(user.username)}" data-name="${esc(user.fullName || user.username)}" ${isSelf ? 'disabled' : ''}>Delete</button>
                         </div>
@@ -1497,14 +1500,114 @@ async function renderUsers(): Promise<HTMLElement> {
     button.addEventListener('click', () => {
       const username = button.dataset.username!;
       const action = button.dataset.action!;
-      if (action === 'models') void openUserModelsModal(username);
+      if (action === 'edit') void openEditUserModal(button);
+      else if (action === 'models') void openUserModelsModal(username);
       else if (action === 'limits') void openUserLimitsModal(username);
+      else if (action === 'logs') location.hash = `#/logs?username=${encodeURIComponent(username)}`;
+      else if (action === 'reset-stats') void resetUserStatsFromRow(button);
       else if (action === 'toggle') void toggleUserEnabled(button);
       else if (action === 'delete') void deleteUserFromRow(button);
     });
   });
 
   return wrap;
+}
+
+function openEditUserModal(button: HTMLButtonElement): void {
+  const username = button.dataset.username!;
+  const modal = openModal({ title: 'Edit user', subtitle: 'Update profile details or set a new password.' });
+  modal.body.innerHTML = `
+    <form id="edit-user" novalidate>
+      <div class="form-grid">
+        <div class="field"><label for="edit-full-name">Full name</label><input id="edit-full-name" autocomplete="off" /></div>
+        <div class="field"><label for="edit-email">Email</label><input id="edit-email" type="email" autocomplete="off" /></div>
+        <div class="field"><label for="edit-username">Username</label><input id="edit-username" autocomplete="off" /></div>
+        <div class="field"><label for="edit-password">New password (optional)</label><input id="edit-password" type="password" placeholder="At least 8 characters" autocomplete="new-password" /></div>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-cancel>Cancel</button>
+        <button type="submit" class="btn btn-primary" id="edit-submit">Save changes</button>
+      </div>
+    </form>
+  `;
+  const fullNameInput = modal.body.querySelector<HTMLInputElement>('#edit-full-name')!;
+  const emailInput = modal.body.querySelector<HTMLInputElement>('#edit-email')!;
+  const usernameInput = modal.body.querySelector<HTMLInputElement>('#edit-username')!;
+  const passwordInput = modal.body.querySelector<HTMLInputElement>('#edit-password')!;
+  modal.body.querySelector('[data-cancel]')?.addEventListener('click', modal.close);
+  void (async () => {
+    const response = await adminFetch('/users');
+    const payload = await readJson<{ users: UserRow[] }>(response);
+    const user = (payload?.users ?? []).find((row) => row.username === username);
+    fullNameInput.value = user?.fullName ?? '';
+    emailInput.value = user?.email ?? '';
+    usernameInput.value = user?.username ?? username;
+  })();
+  const form = modal.body.querySelector<HTMLFormElement>('#edit-user')!;
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    void (async () => {
+      const fullName = fullNameInput.value.trim();
+      const email = emailInput.value.trim();
+      const nextUsername = usernameInput.value.trim();
+      const password = passwordInput.value;
+      if (!nextUsername) {
+        toast('Username is required', 'error');
+        return;
+      }
+      if (password && password.length < 8) {
+        toast('Password must be at least 8 characters', 'error');
+        return;
+      }
+      const submit = modal.body.querySelector<HTMLButtonElement>('#edit-submit')!;
+      submit.disabled = true;
+      const response = await adminFetch(`/users/${encodeURIComponent(username)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ fullName, email, username: nextUsername }),
+      });
+      if (!response.ok) {
+        submit.disabled = false;
+        toast(apiMessage(await readJson(response), 'Could not save profile'), 'error');
+        return;
+      }
+      if (password) {
+        const passwordResponse = await adminFetch(`/users/${encodeURIComponent(nextUsername)}/password`, {
+          method: 'POST',
+          body: JSON.stringify({ password }),
+        });
+        if (!passwordResponse.ok) {
+          submit.disabled = false;
+          toast(apiMessage(await readJson(passwordResponse), 'Profile saved, but password failed'), 'error');
+          return;
+        }
+      }
+      if (username === session?.username) {
+        const sessionResponse = await adminFetch('/session');
+        if (sessionResponse.ok) {
+          const nextSession = await readJson<Session>(sessionResponse);
+          if (nextSession) session = nextSession;
+        }
+      }
+      modal.close();
+      toast('User updated');
+      await render();
+    })();
+  });
+}
+
+async function resetUserStatsFromRow(button: HTMLButtonElement): Promise<void> {
+  const username = button.dataset.username!;
+  const name = button.dataset.name || username;
+  if (!window.confirm(`Reset stats for ${name}? Their request history and usage counters will be cleared.`)) return;
+  button.disabled = true;
+  const response = await adminFetch(`/users/${encodeURIComponent(username)}/stats`, { method: 'DELETE' });
+  if (!response.ok) {
+    button.disabled = false;
+    toast(apiMessage(await readJson(response), 'Could not reset stats'), 'error');
+    return;
+  }
+  toast('User stats reset');
+  await render();
 }
 
 async function toggleUserEnabled(button: HTMLButtonElement): Promise<void> {
