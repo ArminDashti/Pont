@@ -311,13 +311,9 @@ function tokens(count: number, cache: number): string {
   return cache > 0 ? `${main} · ${cache >= 1000 ? `${(cache / 1000).toFixed(1)}k` : fmtNum(cache)} cache` : main;
 }
 
-function priceCell(perToken: string | null, cache: string | null): string {
+function pricePerMillion(perToken: string | null): string {
   if (!perToken) return '—';
-  const main = Number(perToken) * 1_000_000;
-  const cachePart = cache ? Number(cache) * 1_000_000 : 0;
-  return Number(cachePart.toFixed(2)) > 0
-    ? `$${main.toFixed(2)} · cache $${cachePart.toFixed(2)}`
-    : `$${main.toFixed(2)}`;
+  return `$${(Number(perToken) * 1_000_000).toFixed(2)}`;
 }
 
 function stamp(iso: string): string {
@@ -1284,15 +1280,17 @@ async function renderProviders(): Promise<HTMLElement> {
     );
     body.innerHTML = visible.length
       ? `<div class="table-wrap"><table class="data-table catalog-table">
-          <thead><tr><th>Provider</th><th>Model</th><th class="num">Input · cache / 1M</th><th class="num">Output · cache / 1M</th><th>Tier</th></tr></thead>
+          <thead><tr><th>Provider</th><th>Model</th><th class="num">Input</th><th class="num">Input cache</th><th class="num">Output</th><th class="num">Output cache</th><th>Tier</th></tr></thead>
           <tbody>
             ${visible
               .map(
                 (row) => `<tr>
                   <td><span class="provider-chip ${providerClass(row.provider)}">${esc(row.provider)}</span></td>
                   <td class="mono">${esc(row.model)}</td>
-                  <td class="num mono">${esc(priceCell(row.inputToken, row.inputCacheToken))}</td>
-                  <td class="num mono">${esc(priceCell(row.outputToken, row.outputCacheToken))}</td>
+                  <td class="num mono">${esc(pricePerMillion(row.inputToken))}</td>
+                  <td class="num mono">${esc(pricePerMillion(row.inputCacheToken))}</td>
+                  <td class="num mono">${esc(pricePerMillion(row.outputToken))}</td>
+                  <td class="num mono">${esc(pricePerMillion(row.outputCacheToken))}</td>
                   <td>${row.free ? '<span class="pill good">Free</span>' : '<span class="dim">Paid</span>'}</td>
                 </tr>`,
               )
