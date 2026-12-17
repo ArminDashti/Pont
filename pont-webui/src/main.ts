@@ -1447,7 +1447,10 @@ async function renderUsers(): Promise<HTMLElement> {
     <div class="page">
       <div class="page-toolbar">
         <span class="chip">${icon('users', 15)} ${users.length} ${users.length === 1 ? 'account' : 'accounts'}</span>
-        <button type="button" class="btn btn-primary" id="add-user">${icon('plus', 15)} Add user</button>
+        <div class="toolbar-actions">
+          <button type="button" class="btn btn-secondary" id="refresh-users">${icon('refresh', 15)} Refresh</button>
+          <button type="button" class="btn btn-primary" id="add-user">${icon('plus', 15)} Add user</button>
+        </div>
       </div>
       <section class="panel panel-flush">
         ${
@@ -1495,6 +1498,12 @@ async function renderUsers(): Promise<HTMLElement> {
   `);
 
   wrap.querySelector('#add-user')?.addEventListener('click', () => openAddUser());
+  wrap.querySelector<HTMLButtonElement>('#refresh-users')?.addEventListener('click', (event) => {
+    const button = event.currentTarget as HTMLButtonElement;
+    button.disabled = true;
+    button.classList.add('is-loading');
+    void render();
+  });
 
   wrap.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
     button.addEventListener('click', () => {
