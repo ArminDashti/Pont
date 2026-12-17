@@ -9,6 +9,11 @@ After any change, always:
 4. Merge the pull request into the `main` branch.
 5. Make sure everything is committed and pushed to GitHub, and that local `main` is pulled and in sync with `origin/main`.
 
+## Endpoints documentation (required)
+
+- Keep `ENDPOINTS.md` **always up to date**: every added, changed, or removed route in `pont-api`
+  must be reflected there in the same change.
+
 ## Gateway standards (required)
 
 Pont is a bridge to **OpenCode Go** and **OpenRouter**. Every gateway change must keep the
