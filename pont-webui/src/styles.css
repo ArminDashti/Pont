@@ -487,6 +487,13 @@ textarea:disabled { opacity: 0.55; cursor: not-allowed; }
 .panel-flush .data-table th:last-child, .panel-flush .data-table td:last-child { padding-right: 18px; }
 .row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 
+.users-table { direction: ltr; }
+.users-table th, .users-table td,
+.users-table th.num, .users-table td.num,
+.users-table th.right, .users-table td.right { text-align: center; }
+.users-table .user-cell { justify-content: center; }
+.users-table .row-actions { justify-content: center; }
+
 .method {
   display: inline-block;
   margin-right: 8px;

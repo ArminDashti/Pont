@@ -157,5 +157,39 @@ describe('admin API', () => {
     });
     expect(controller.removeGroup(req, 'dev-team')).toEqual({ ok: true });
     expect(controller.listGroups(req).groups).toEqual([]);
+
+    const logsRepo = new RequestLogRepository(database);
+    logsRepo.insert({
+      createdAt: new Date(),
+      app: 'agent',
+      title: 'stats reset test',
+      username: 'member',
+      providerModel: 'ocg-kimi-k3',
+      path: '/api/v1/chat/completions',
+      sessionId: 'reset-session',
+      clientIp: '127.0.0.1',
+      promptTokens: 10,
+      completionTokens: 5,
+      totalTokens: 15,
+      inputCacheTokens: 0,
+      outputCacheTokens: 0,
+      durationMs: 12,
+      status: 200,
+      requestJson: '{}',
+      responseCapture: '',
+    });
+    expect(controller.listUsers(req).users.find((row) => row.username === 'member')).toMatchObject({
+      calls: 1,
+      promptTokens: 10,
+      completionTokens: 5,
+    });
+    expect(controller.resetUserStats(req, 'member')).toEqual({ ok: true, deleted: 1 });
+    expect(controller.listUsers(req).users.find((row) => row.username === 'member')).toMatchObject({
+      calls: 0,
+      promptTokens: 0,
+      completionTokens: 0,
+      usage: expect.objectContaining({ requests: 0, inputTokens: 0, outputTokens: 0 }),
+    });
+    expect(() => controller.resetUserStats(req, 'ghost')).toThrow(/Unknown user/);
   });
 });
