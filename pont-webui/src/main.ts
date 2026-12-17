@@ -1426,15 +1426,16 @@ function readLimitsForm(root: HTMLElement, prefix: string): UsageLimits | undefi
   return limits;
 }
 
-async function saveLimits(root: HTMLElement, prefix: string, path: string): Promise<void> {
+async function saveLimits(root: HTMLElement, prefix: string, path: string): Promise<boolean> {
   const limits = readLimitsForm(root, prefix);
-  if (!limits) return;
+  if (!limits) return false;
   const response = await adminFetch(path, { method: 'PUT', body: JSON.stringify(limits) });
   if (!response.ok) {
     toast(apiMessage(await readJson(response), 'Could not save limits'), 'error');
-    return;
+    return false;
   }
   toast('Usage limits saved');
+  return true;
 }
 
 /* --------------------------------------------------------------------- users */
@@ -1452,35 +1453,35 @@ async function renderUsers(): Promise<HTMLElement> {
         ${
           users.length
             ? `<div class="table-wrap"><table class="data-table users-table">
-                <thead><tr><th>Account</th><th class="num">Calls</th><th class="num">Tokens</th><th>Status</th><th class="right">Actions</th></tr></thead>
+                <thead><tr><th>Full name</th><th>Username</th><th>Email</th><th class="num">Calls</th><th class="num">Input tokens</th><th class="num">Output tokens</th><th class="right">Actions</th></tr></thead>
                 <tbody>
                   ${users
-                    .map(
-                      (user) => `<tr>
+                    .map((user) => {
+                      const isSelf = user.username === session?.username;
+                      return `<tr>
                       <td>
                         <div class="user-cell">
                           <span class="avatar ${user.admin ? 'admin' : ''}">${esc(initials(user.fullName, user.username))}</span>
                           <div class="user-cell-text">
                             <strong>${esc(user.fullName || user.username)}${user.admin ? '<span class="mini-tag">Admin</span>' : ''}</strong>
-                            <span>${esc(user.email || user.username)}</span>
-                            ${(user.groups?.length ?? 0) > 0 ? `<span class="group-tags">${(user.groups ?? []).map((group) => `<span class="group-tag">${esc(group.name)}</span>`).join('')}</span>` : ''}
                           </div>
                         </div>
                       </td>
+                      <td class="mono">${esc(user.username)}</td>
+                      <td>${esc(user.email || '—')}</td>
                       <td class="num mono">${fmtNum(user.calls)}</td>
-                      <td class="num mono">${esc(tokens(user.promptTokens + user.completionTokens, user.usage ? user.usage.inputCacheTokens + user.usage.outputCacheTokens : 0))}${user.usage && (user.usage.imageGenerationRequests || user.usage.imageProcessingRequests) ? `<span class="dim cell-sub">${fmtNum(user.usage.imageGenerationRequests)} img gen · ${fmtNum(user.usage.imageProcessingRequests)} img in</span>` : ''}</td>
-                      <td>
-                        <label class="switch" title="${user.enabled ? 'Enabled' : 'Disabled'}">
-                          <input type="checkbox" class="switch-input" data-toggle="${esc(user.username)}" ${user.enabled ? 'checked' : ''} ${user.username === session?.username ? 'disabled' : ''} />
-                          <span class="switch-track"></span>
-                        </label>
-                        ${limitStatusPill(user.limits, user.usage)}
-                      </td>
+                      <td class="num mono">${esc(fmtNum(user.promptTokens))}</td>
+                      <td class="num mono">${esc(fmtNum(user.completionTokens))}</td>
                       <td class="right">
-                        <a class="btn btn-secondary btn-sm" href="#/users?username=${encodeURIComponent(user.username)}">Manage ${icon('chevron', 13)}</a>
+                        <div class="row-actions">
+                          <button type="button" class="btn btn-secondary btn-sm" data-action="models" data-username="${esc(user.username)}">Models</button>
+                          <button type="button" class="btn btn-secondary btn-sm" data-action="limits" data-username="${esc(user.username)}">Limits</button>
+                          <button type="button" class="btn btn-secondary btn-sm" data-action="toggle" data-username="${esc(user.username)}" ${isSelf ? 'disabled' : ''}>${user.enabled ? 'Disable' : 'Enable'}</button>
+                          <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-username="${esc(user.username)}" data-name="${esc(user.fullName || user.username)}" ${isSelf ? 'disabled' : ''}>Delete</button>
+                        </div>
                       </td>
-                    </tr>`,
-                    )
+                    </tr>`;
+                    })
                     .join('')}
                 </tbody>
               </table></div>`
@@ -1492,25 +1493,113 @@ async function renderUsers(): Promise<HTMLElement> {
 
   wrap.querySelector('#add-user')?.addEventListener('click', () => openAddUser());
 
-  wrap.querySelectorAll<HTMLInputElement>('[data-toggle]').forEach((input) => {
-    input.addEventListener('change', () => {
-      const username = input.dataset.toggle!;
-      void (async () => {
-        const response = await adminFetch(`/users/${encodeURIComponent(username)}`, {
-          method: 'PATCH',
-          body: JSON.stringify({ enabled: input.checked }),
-        });
-        if (!response.ok) {
-          input.checked = !input.checked;
-          toast(apiMessage(await readJson(response), 'Could not update user'), 'error');
-          return;
-        }
-        toast(input.checked ? 'User enabled' : 'User disabled');
-      })();
+  wrap.querySelectorAll<HTMLButtonElement>('[data-action]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const username = button.dataset.username!;
+      const action = button.dataset.action!;
+      if (action === 'models') void openUserModelsModal(username);
+      else if (action === 'limits') void openUserLimitsModal(username);
+      else if (action === 'toggle') void toggleUserEnabled(button);
+      else if (action === 'delete') void deleteUserFromRow(button);
     });
   });
 
   return wrap;
+}
+
+async function toggleUserEnabled(button: HTMLButtonElement): Promise<void> {
+  const username = button.dataset.username!;
+  const enabling = button.textContent?.trim() === 'Enable';
+  button.disabled = true;
+  const response = await adminFetch(`/users/${encodeURIComponent(username)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ enabled: enabling }),
+  });
+  if (!response.ok) {
+    button.disabled = false;
+    toast(apiMessage(await readJson(response), 'Could not update user'), 'error');
+    return;
+  }
+  toast(enabling ? 'User enabled' : 'User disabled');
+  await render();
+}
+
+async function deleteUserFromRow(button: HTMLButtonElement): Promise<void> {
+  const username = button.dataset.username!;
+  const name = button.dataset.name || username;
+  if (!window.confirm(`Delete ${name}? This cannot be undone.`)) return;
+  button.disabled = true;
+  const response = await adminFetch(`/users/${encodeURIComponent(username)}`, { method: 'DELETE' });
+  if (!response.ok) {
+    button.disabled = false;
+    toast(apiMessage(await readJson(response), 'Could not delete user'), 'error');
+    return;
+  }
+  toast('User deleted');
+  await render();
+}
+
+async function openUserModelsModal(username: string): Promise<void> {
+  const [catalogResponse, grantsResponse] = await Promise.all([
+    adminFetch('/models'),
+    adminFetch(`/users/${encodeURIComponent(username)}/models`),
+  ]);
+  const catalogPayload = await readJson<{ rows: ModelRow[]; message?: string }>(catalogResponse);
+  const grantsPayload = await readJson<{ modelIds: string[]; customized: boolean; groupModelIds?: string[]; message?: string }>(grantsResponse);
+  if (!catalogResponse.ok || !grantsResponse.ok) {
+    toast(apiMessage(grantsPayload?.message ? grantsPayload : catalogPayload, 'Could not load model access'), 'error');
+    return;
+  }
+  const catalog = catalogPayload?.rows ?? [];
+  const customized = grantsPayload?.customized ?? false;
+  const groupModelIds = grantsPayload?.groupModelIds ?? [];
+  const grants = new Set(customized ? grantsPayload?.modelIds ?? [] : catalog.map((row) => row.model));
+  const modal = openModal({ title: `Models · ${username}`, subtitle: 'Choose which models this account may call.', wide: true });
+  modal.body.innerHTML = `
+    <p class="form-note">${customized ? 'Custom allowlist for this account.' : 'Inheriting every eligible model. Unchecking models creates a custom allowlist.'}${groupModelIds.length ? ` Also granted via groups: <span class="mono">${esc(groupModelIds.join(', '))}</span>.` : ''}</p>
+    ${catalog.length ? `${modelGroupsHtml(catalog, grants)}
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" data-cancel>Cancel</button>
+        <button type="button" class="btn btn-primary" id="save-user-models">Save model access</button>
+      </div>` : emptyState('No catalog models', 'Configure a provider key first.', 'bolt')}
+  `;
+  modal.body.querySelector('[data-cancel]')?.addEventListener('click', modal.close);
+  modal.body.querySelector('#save-user-models')?.addEventListener('click', (event) => {
+    const saveButton = event.currentTarget as HTMLButtonElement;
+    void (async () => {
+      const modelIds = [...modal.body.querySelectorAll<HTMLInputElement>('.model-list input:checked')].map((input) => input.value);
+      saveButton.disabled = true;
+      const response = await adminFetch(`/users/${encodeURIComponent(username)}/models`, {
+        method: 'PUT',
+        body: JSON.stringify({ modelIds }),
+      });
+      if (!response.ok) {
+        saveButton.disabled = false;
+        toast(apiMessage(await readJson(response), 'Could not save model access'), 'error');
+        return;
+      }
+      modal.close();
+      toast(`${modelIds.length} model${modelIds.length === 1 ? '' : 's'} granted`);
+    })();
+  });
+}
+
+async function openUserLimitsModal(username: string): Promise<void> {
+  const response = await adminFetch(`/users/${encodeURIComponent(username)}/limits`);
+  const payload = await readJson<LimitsPayload & { message?: string }>(response);
+  if (!response.ok) {
+    toast(apiMessage(payload, 'Could not load usage limits'), 'error');
+    return;
+  }
+  const prefix = 'ul';
+  const modal = openModal({ title: `Limits · ${username}`, subtitle: 'Caps on lifetime input/output and cache tokens, requests, and image requests.' });
+  modal.body.innerHTML = limitsSectionHtml(prefix, defaultLimitsPayload(payload), 'Empty = unlimited, 0 blocks.');
+  modal.body.querySelector(`#${prefix}-save-limits`)?.addEventListener('click', () => {
+    void (async () => {
+      const saved = await saveLimits(modal.body, prefix, `/users/${encodeURIComponent(username)}/limits`);
+      if (saved) modal.close();
+    })();
+  });
 }
 
 function openAddUser(): void {
