@@ -3,10 +3,11 @@
 ## Git workflow (required)
 
 After any change, always:
-1. Commit the change on a new branch and push it to GitHub (`origin`).
-2. Create a pull request for it.
-3. Merge the pull request into the `main` branch.
-4. Make sure everything is committed and pushed to GitHub, and that local `main` is pulled and in sync with `origin/main`.
+1. Test it locally to make sure everything is OK (build, type-check, tests, and the affected runtime behaviour).
+2. Commit the change on a new branch and push it to GitHub (`origin`).
+3. Create a pull request for it.
+4. Merge the pull request into the `main` branch.
+5. Make sure everything is committed and pushed to GitHub, and that local `main` is pulled and in sync with `origin/main`.
 
 ## Gateway standards (required)
 
