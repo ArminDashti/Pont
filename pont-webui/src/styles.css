@@ -411,6 +411,8 @@ textarea:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 
 .page-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.toolbar-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn.is-loading .ico { animation: spin 0.75s linear infinite; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 
